@@ -10,7 +10,12 @@ import '@/styles/global.css';
 
 const queryClient = new QueryClient({
   defaultOptions: {
+    // Mặc định React Query treo yêu cầu khi mất mạng và không báo gì. 'always' để yêu cầu
+    // lỗi ngay, người dùng thấy thông báo thay vì nút quay mãi.
+    mutations: { networkMode: 'always' },
     queries: {
+      networkMode: 'always',
+      refetchOnReconnect: true,
       staleTime: 30_000,
       refetchOnWindowFocus: false,
       retry: (failureCount, error) => {

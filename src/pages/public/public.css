@@ -151,7 +151,7 @@
   font-size: 44px;
   text-transform: uppercase;
   line-height: 1;
-  color: var(--ink-7);
+  color: var(--ink-5);
   padding-bottom: 4px;
   border-bottom: 4px solid transparent;
 }
@@ -433,7 +433,7 @@
 .time[data-state='sold'] {
   background: transparent;
   border-color: var(--line);
-  color: var(--ink-6);
+  color: var(--ink-5);
   text-decoration: line-through;
   cursor: not-allowed;
 }

@@ -39,7 +39,7 @@
 .seatmap__rowlabel {
   width: 20px;
   font-size: 13px;
-  color: var(--ink-6);
+  color: var(--ink-5);
   font-weight: 700;
   text-align: center;
   flex: none;
@@ -124,7 +124,7 @@
 .seat-editor__rowlabel {
   width: 18px;
   font-size: 12px;
-  color: var(--ink-6);
+  color: var(--ink-5);
   font-weight: 700;
   flex: none;
 }

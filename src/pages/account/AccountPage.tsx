@@ -14,6 +14,7 @@ import {
   StatusBadge,
   describeError,
 } from '@/components/ui';
+import { PHONE_ERROR, isValidPhone, normalizePhone } from '@/lib/phone';
 import { count, ddmmyyyy, vnd } from '@/lib/format';
 import { useAuth } from '@/store/auth';
 import { useToast } from '@/store/toast';
@@ -53,7 +54,7 @@ export default function AccountPage() {
   }, [profile.data]);
 
   const saveProfile = useMutation({
-    mutationFn: () => userApi.updateMe({ name: name.trim(), phone: phone.trim() || undefined }),
+    mutationFn: () => userApi.updateMe({ name: name.trim(), phone: normalizePhone(phone) || undefined }),
     onSuccess: (updated) => {
       setUser(updated);
       toast.success('Đã lưu thông tin cá nhân.');
@@ -176,7 +177,7 @@ export default function AccountPage() {
                   style={{ gap: 12 }}
                   onSubmit={(event) => {
                     event.preventDefault();
-                    saveProfile.mutate();
+                    if (isValidPhone(phone)) saveProfile.mutate();
                   }}
                 >
                   <span style={{ fontWeight: 700, fontSize: 16 }}>Thông tin cá nhân</span>
@@ -191,8 +192,19 @@ export default function AccountPage() {
                       onChange={(event) => setName(event.target.value)}
                     />
                   </Field>
-                  <Field label="Điện thoại" hint="9–11 ký tự nếu có.">
-                    <Input small value={phone} onChange={(event) => setPhone(event.target.value)} />
+                  <Field
+                    label="Điện thoại"
+                    hint="9–11 chữ số nếu có."
+                    error={isValidPhone(phone) ? undefined : PHONE_ERROR}
+                  >
+                    <Input
+                      small
+                      inputMode="tel"
+                      autoComplete="tel"
+                      value={phone}
+                      onChange={(event) => setPhone(event.target.value)}
+                      aria-invalid={isValidPhone(phone) ? undefined : 'true'}
+                    />
                   </Field>
                   <Field label="Email (không đổi được)">
                     <Input small value={me?.email ?? ''} readOnly disabled />

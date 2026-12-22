@@ -57,7 +57,7 @@
   align-items: center;
   gap: 12px;
   font-size: 12px;
-  color: var(--ink-6);
+  color: var(--ink-5);
 }
 
 .auth__or::before,

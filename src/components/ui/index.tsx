@@ -1,5 +1,5 @@
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from 'react';
-import { useEffect } from 'react';
+import { cloneElement, createContext, isValidElement, useContext, useEffect, useId } from 'react';
 import { ApiError } from '@/lib/http';
 import { initials as toInitials } from '@/lib/format';
 import './ui.css';
@@ -198,6 +198,14 @@ export function Card({
 
 /* ---------- Form fields ---------- */
 
+/** Names the controls inside a Field after its label. */
+const FieldLabelContext = createContext<string | undefined>(undefined);
+
+function useFieldLabel(own: { 'aria-label'?: string }) {
+  const labelId = useContext(FieldLabelContext);
+  return own['aria-label'] ? undefined : labelId;
+}
+
 export function Field({
   label,
   hint,
@@ -211,26 +219,37 @@ export function Field({
   children: ReactNode;
   trailing?: ReactNode;
 }) {
+  const labelId = useId();
   return (
     <div className="field">
       {(label || trailing) && (
         <div className="row-between">
-          {label && <span className="field__label">{label}</span>}
+          {label && (
+            <span className="field__label" id={labelId}>
+              {label}
+            </span>
+          )}
           {trailing}
         </div>
       )}
-      {children}
+      <FieldLabelContext.Provider value={label ? labelId : undefined}>
+        {isValidElement<{ 'aria-labelledby'?: string }>(children) && children.type === 'select' && label
+          ? cloneElement(children, { 'aria-labelledby': labelId })
+          : children}
+      </FieldLabelContext.Provider>
       {error ? <span className="field__error">{error}</span> : hint ? <span className="field__hint">{hint}</span> : null}
     </div>
   );
 }
 
 export function Input({ small, className = '', ...rest }: InputHTMLAttributes<HTMLInputElement> & { small?: boolean }) {
-  return <input className={`input${small ? ' input--sm' : ''} ${className}`.trim()} {...rest} />;
+  const labelledBy = useFieldLabel(rest);
+  return <input className={`input${small ? ' input--sm' : ''} ${className}`.trim()} aria-labelledby={labelledBy} {...rest} />;
 }
 
 export function Textarea({ className = '', ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  return <textarea className={`textarea ${className}`.trim()} {...rest} />;
+  const labelledBy = useFieldLabel(rest);
+  return <textarea className={`textarea ${className}`.trim()} aria-labelledby={labelledBy} {...rest} />;
 }
 
 export function Toggle({
@@ -389,8 +408,7 @@ export function describeError(error: unknown): string {
     return error.message;
   }
   if (error instanceof TypeError) {
-    const base = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080';
-    return `Không kết nối được tới backend. Kiểm tra backend ở ${base} đã chạy chưa.`;
+    return 'Không kết nối được tới máy chủ. Vui lòng kiểm tra mạng rồi thử lại.';
   }
   if (error instanceof Error) return error.message;
   return 'Đã xảy ra lỗi không xác định.';

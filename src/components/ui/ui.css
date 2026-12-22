@@ -526,6 +526,10 @@
   text-wrap: pretty;
 }
 
+.note a {
+  text-decoration: underline;
+}
+
 .callout {
   padding: 12px 14px;
   border-radius: var(--r-md);

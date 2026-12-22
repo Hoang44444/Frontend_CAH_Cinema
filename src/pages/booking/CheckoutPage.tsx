@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { bookingApi, foodApi, voucherApi } from '@/api/endpoints';
@@ -6,9 +6,11 @@ import type { BookingPaymentMethod, VoucherResponseDTO } from '@/api/types';
 import { SiteHeader, Stepper } from '@/components/layout/SiteLayout';
 import { Button, EmptyState, ErrorState, Loading, Pill } from '@/components/ui';
 import { ddmmyyyy, dowDate, hhmm, vnd } from '@/lib/format';
+import { requestPayUrl } from '@/lib/payment';
 import { useAuth } from '@/store/auth';
 import { bookingDraftStore } from '@/store/bookingDraft';
 import { pendingPaymentStore } from '@/store/pendingPayment';
+import { seatHoldStore } from '@/store/seatHold';
 import { useToast } from '@/store/toast';
 import './booking.css';
 
@@ -87,9 +89,18 @@ export default function CheckoutPage() {
   const rankDiscount = Math.round(grossTotal * rankDiscountRate);
   const subtotalAfterRank = Math.max(0, grossTotal - rankDiscount);
 
-  const selectedVoucher = vouchers.data?.find((voucher) => voucher.voucherId === voucherId) ?? null;
+  const pickedVoucher = vouchers.data?.find((voucher) => voucher.voucherId === voucherId) ?? null;
+  const selectedVoucher = pickedVoucher && isUsable(pickedVoucher, subtotalAfterRank) ? pickedVoucher : null;
   const voucherDiscount = previewVoucherDiscount(selectedVoucher, subtotalAfterRank);
   const estimatedGrand = Math.max(0, subtotalAfterRank - voucherDiscount);
+
+  // Removing food can push the order below the voucher's minimum: drop it and say so.
+  const droppedCode = pickedVoucher && !selectedVoucher ? pickedVoucher.code : null;
+  useEffect(() => {
+    if (!droppedCode) return;
+    setVoucherId(null);
+    toast.show(`Đã bỏ voucher ${droppedCode} vì đơn không còn đủ điều kiện.`);
+  }, [droppedCode, toast]);
 
   const visibleFoods = (foods.data ?? []).filter(
     (food) => category === 'Tất cả' || food.category === category,
@@ -118,31 +129,19 @@ export default function CheckoutPage() {
         showtimeId,
         seatIds: draft.seatIds,
         paymentMethod: method,
-        voucherId: voucherId ?? undefined,
+        voucherId: selectedVoucher?.voucherId,
         foodItems: Object.entries(quantities).map(([foodId, quantity]) => ({
           foodId: Number(foodId),
           quantity,
         })),
       });
 
-      // A unique id per attempt, required by the VNPay / MoMo endpoints.
-      const requestId = `BK${booking.bookingId}-${Date.now()}`;
+      // The seats now belong to the booking, not to the seat-map selection.
+      seatHoldStore.clear();
 
       try {
-        if (method === 'STRIPE') {
-          const checkout = await bookingApi.stripePay(booking.bookingId);
-          return { bookingId: booking.bookingId, payUrl: checkout.payUrl, totalAmount: booking.totalAmount };
-        }
-        if (method === 'VNPAY') {
-          const checkout = await bookingApi.vnpayPay(booking.bookingId, requestId);
-          return { bookingId: booking.bookingId, payUrl: checkout.payUrl, totalAmount: booking.totalAmount };
-        }
-        const checkout = await bookingApi.momoPay(booking.bookingId, requestId);
-        return {
-          bookingId: booking.bookingId,
-          payUrl: checkout.payUrl ?? checkout.deeplink ?? checkout.qrCodeUrl ?? null,
-          totalAmount: booking.totalAmount,
-        };
+        const payUrl = await requestPayUrl(booking.bookingId, method);
+        return { bookingId: booking.bookingId, payUrl, totalAmount: booking.totalAmount };
       } catch (error) {
         return { bookingId: booking.bookingId, payUrl: null, handoffError: error, totalAmount: booking.totalAmount };
       }
@@ -169,8 +168,29 @@ export default function CheckoutPage() {
       if (handoffError) toast.error(handoffError);
       navigate(`/payment/result?bookingId=${bookingId}`, { replace: true });
     },
-    onError: (error) => toast.error(error),
+    onError: (error) => {
+      submitted.current = false;
+      toast.error(error);
+    },
   });
+
+  // The button only turns disabled after a re-render; the ref stops clicks that land before it.
+  const submitted = useRef(false);
+  function submitPayment() {
+    if (submitted.current) return;
+    submitted.current = true;
+    pay.mutate();
+  }
+
+  // Back from the gateway can revive this page from the bfcache. Its booking already
+  // exists, so continue from the ticket list instead of creating a second one.
+  useEffect(() => {
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted && submitted.current) navigate('/my-tickets', { replace: true });
+    };
+    window.addEventListener('pageshow', onPageShow);
+    return () => window.removeEventListener('pageshow', onPageShow);
+  }, [navigate]);
 
   if (!Number.isFinite(showtimeId)) {
     return (
@@ -409,7 +429,7 @@ export default function CheckoutPage() {
             </div>
           </div>
 
-          <Button size="lg" block loading={pay.isPending} onClick={() => pay.mutate()}>
+          <Button size="lg" block loading={pay.isPending || pay.isSuccess} onClick={submitPayment}>
             Thanh toán qua {PAYMENT_METHODS.find((option) => option.value === method)?.label}
           </Button>
 
