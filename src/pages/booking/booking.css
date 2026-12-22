@@ -35,7 +35,7 @@
   font-family: var(--font-display);
   font-weight: 900;
   font-size: 38px;
-  line-height: 0.9;
+  line-height: var(--leading-display);
   text-transform: uppercase;
   overflow-wrap: anywhere;
 }
@@ -324,7 +324,7 @@
   font-family: var(--font-display);
   font-weight: 900;
   font-size: 32px;
-  line-height: 1;
+  line-height: var(--leading-display);
   text-transform: uppercase;
   overflow-wrap: anywhere;
 }
@@ -427,7 +427,7 @@
   font-family: var(--font-display);
   font-weight: 900;
   font-size: 56px;
-  line-height: 0.95;
+  line-height: var(--leading-display);
   text-transform: uppercase;
 }
 
@@ -520,7 +520,7 @@
   font-family: var(--font-display);
   font-weight: 900;
   font-size: 38px;
-  line-height: 1;
+  line-height: var(--leading-display);
   text-transform: uppercase;
   letter-spacing: -0.01em;
   margin: 0;
@@ -641,7 +641,7 @@
   font-family: var(--font-display);
   font-weight: 900;
   font-size: 20px;
-  line-height: 1.15;
+  line-height: var(--leading-display);
   text-transform: uppercase;
   margin: 0;
 }

@@ -89,7 +89,7 @@
   font-family: var(--font-display);
   font-weight: 900;
   font-size: 34px;
-  line-height: 1;
+  line-height: var(--leading-display);
   text-transform: uppercase;
 }
 
@@ -216,7 +216,7 @@
   font-family: var(--font-display);
   font-weight: 900;
   font-size: 40px;
-  line-height: 1;
+  line-height: var(--leading-display);
   text-transform: uppercase;
 }
 
