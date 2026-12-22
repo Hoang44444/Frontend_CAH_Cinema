@@ -2,6 +2,7 @@ import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { Avatar } from '@/components/ui';
+import { initials } from '@/lib/format';
 import { useAuth } from '@/store/auth';
 import './layout.css';
 
@@ -58,7 +59,7 @@ function AccountControl() {
           Nhân viên
         </Link>
       )}
-      <Link to="/account" className="header-account" aria-label="Tài khoản">
+      <Link to="/account" className="header-account" aria-label={`Tài khoản ${initials(user?.name)}`}>
         <Avatar name={user?.name} />
       </Link>
     </>

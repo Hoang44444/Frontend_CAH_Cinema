@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import type { ReactNode } from 'react';
 import { authApi, userApi } from '@/api/endpoints';
 import type { AuthResponseDTO, UserDTO } from '@/api/types';
-import { AUTH_EXPIRED_EVENT, tokenStore } from '@/lib/http';
+import { ApiError, AUTH_EXPIRED_EVENT, tokenStore } from '@/lib/http';
 
 interface AuthContextValue {
   user: UserDTO | null;
@@ -74,8 +74,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (cancelled) return;
         setUserState(bundle.user);
         tokenStore.setUser(bundle.user);
-      } catch {
-        if (!cancelled) clearSession();
+      } catch (error) {
+        // Only a refusal ends the session. A dropped connection, an aborted request or
+        // a 5xx says nothing about the token, so keep the stored session.
+        const refused = error instanceof ApiError && (error.status === 401 || error.status === 403);
+        if (!cancelled && refused) clearSession();
       } finally {
         if (!cancelled) setLoading(false);
       }

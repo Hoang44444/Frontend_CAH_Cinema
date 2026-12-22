@@ -18,7 +18,7 @@
 
 .kpi--hero {
   background: var(--accent);
-  color: var(--accent-ink);
+  color: #fff;
 }
 
 .kpi__label {
@@ -45,7 +45,7 @@
 }
 
 .kpi--hero .kpi__delta {
-  color: var(--accent-ink);
+  color: #fff;
 }
 
 /* Daily revenue bars */

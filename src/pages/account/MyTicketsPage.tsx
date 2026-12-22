@@ -15,6 +15,8 @@ import {
 } from '@/components/ui';
 import { ddmm, dowDate, hhmm, percent, vnd } from '@/lib/format';
 import { posterTint } from '@/lib/palette';
+import { isOnlineMethod, requestPayUrl } from '@/lib/payment';
+import { pendingPaymentStore } from '@/store/pendingPayment';
 import { useToast } from '@/store/toast';
 import './account.css';
 
@@ -89,6 +91,7 @@ export default function MyTicketsPage() {
   const selected = invoices.find((invoice) => invoice.bookingId === selectedId) ?? null;
   const selectedHasIssuedTickets =
     selected?.bookingStatus === 'PAID' || selected?.bookingStatus === 'CHECKED_IN';
+  const canResumePayment = selected?.bookingStatus === 'PENDING' && isOnlineMethod(selected.paymentMethod);
   const tickets = useQuery({
     queryKey: ['booking-tickets', selectedId],
     queryFn: () => bookingApi.tickets(selectedId!),
@@ -120,6 +123,33 @@ export default function MyTicketsPage() {
       void queryClient.invalidateQueries({ queryKey: ['profile'] });
     },
     onError: (error) => toast.error(error),
+  });
+
+  /** Sends a PENDING booking back to its gateway. The backend enforces the 15-minute deadline. */
+  const resumePayment = useMutation({
+    mutationFn: async (invoice: FullInvoiceDTO) => {
+      const payUrl = await requestPayUrl(invoice.bookingId, invoice.paymentMethod ?? '');
+      if (!payUrl) throw new Error('Cổng thanh toán chưa sẵn sàng. Vui lòng thử lại sau.');
+      return payUrl;
+    },
+    onSuccess: (payUrl, invoice) => {
+      pendingPaymentStore.save(invoice.bookingId, {
+        movieTitle: invoice.movieTitle ?? undefined,
+        moviePosterUrl: invoice.moviePosterUrl,
+        cinemaName: invoice.cinemaName ?? undefined,
+        roomName: invoice.roomName ?? undefined,
+        format: invoice.movieFormat ?? undefined,
+        startTime: invoice.startTime ?? undefined,
+        seatNames: seatLabels(invoice).split(', '),
+        totalAmount: invoice.totalPrice ?? undefined,
+        paymentMethod: invoice.paymentMethod ?? undefined,
+      });
+      window.location.href = payUrl;
+    },
+    onError: (error) => {
+      toast.error(error);
+      void queryClient.invalidateQueries({ queryKey: ['profile'] });
+    },
   });
 
   if (profile.isLoading) return <Loading label="Đang tải vé của bạn…" />;
@@ -247,8 +277,15 @@ export default function MyTicketsPage() {
               <span style={{ fontSize: 13, color: 'var(--ink-4)', textWrap: 'pretty' }}>
                 {selected.bookingStatus === 'PAID'
                   ? 'Bạn có thể xem số tiền được hoàn trước khi xác nhận hủy vé.'
-                  : `Trạng thái hiện tại: ${selected.bookingStatus}.`}
+                  : canResumePayment
+                    ? 'Hoàn tất thanh toán trong 15 phút kể từ lúc đặt để giữ ghế.'
+                    : `Trạng thái hiện tại: ${selected.bookingStatus}.`}
               </span>
+              {canResumePayment && (
+                <Button size="xs" loading={resumePayment.isPending} onClick={() => resumePayment.mutate(selected)}>
+                  Thanh toán tiếp
+                </Button>
+              )}
               {selected.bookingStatus === 'PAID' && (
                 <Button
                   variant="danger-outline"
