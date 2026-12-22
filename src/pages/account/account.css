@@ -75,7 +75,7 @@
   font-family: var(--font-display);
   font-weight: 900;
   font-size: 72px;
-  line-height: 0.85;
+  line-height: var(--leading-display);
   text-transform: uppercase;
   overflow-wrap: anywhere;
 }

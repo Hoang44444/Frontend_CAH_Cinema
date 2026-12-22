@@ -275,7 +275,7 @@
   font-weight: 900;
   font-size: 34px;
   text-transform: uppercase;
-  line-height: 1;
+  line-height: var(--leading-display);
 }
 
 .admin-page {

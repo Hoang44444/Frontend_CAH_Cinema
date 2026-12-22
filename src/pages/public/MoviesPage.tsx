@@ -41,7 +41,7 @@ export default function MoviesPage() {
   return (
     <section className="section">
       <div className="section__head">
-        <h1 className="display" style={{ fontSize: 64, lineHeight: 0.9 }}>
+        <h1 className="display" style={{ fontSize: 64 }}>
           Phim
         </h1>
         <form

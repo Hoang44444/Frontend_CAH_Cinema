@@ -49,7 +49,7 @@ export default function PromotionDetailPage() {
         <span className="promo-card__date">{period}</span>
       </div>
 
-      <h1 className="display" style={{ fontSize: 56, lineHeight: 0.95 }}>
+      <h1 className="display" style={{ fontSize: 56 }}>
         {article.title}
       </h1>
       <p style={{ fontSize: 17, lineHeight: 1.6, color: 'var(--ink-3)', textWrap: 'pretty' }}>

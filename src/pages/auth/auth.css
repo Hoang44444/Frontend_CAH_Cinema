@@ -18,7 +18,7 @@
   font-family: var(--font-display);
   font-weight: 900;
   font-size: clamp(56px, 7vw, 110px);
-  line-height: 0.82;
+  line-height: var(--leading-display);
   text-transform: uppercase;
 }
 
@@ -42,7 +42,7 @@
   font-family: var(--font-display);
   font-weight: 900;
   font-size: 52px;
-  line-height: 0.95;
+  line-height: var(--leading-display);
   text-transform: uppercase;
 }
 

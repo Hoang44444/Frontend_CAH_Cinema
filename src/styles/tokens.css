@@ -65,6 +65,8 @@
   /* Typography */
   --font-body: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
   --font-display: 'Big Shoulders Display', 'Be Vietnam Pro', sans-serif;
+  /* Chữ hoa có dấu của font này cao 1.13em và xuống 0.14em; nhỏ hơn mức này là dấu đè sang dòng khác. */
+  --leading-display: 1.28;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
 
   /* Radii */
