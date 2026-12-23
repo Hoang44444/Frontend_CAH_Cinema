@@ -315,18 +315,27 @@
   grid-template-columns: 140px repeat(3, 1fr);
   gap: 8px;
   font-size: 13px;
-  align-items: center;
+}
+
+.price-grid__title {
+  align-self: center;
+  font-weight: 600;
 }
 
 .price-cell {
-  height: 56px;
+  min-height: 84px;
   border-radius: var(--r-md);
   background: var(--surface-muted);
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  padding: 0 14px;
-  gap: 2px;
+  padding: 10px 14px;
+  gap: 4px;
+}
+
+.price-cell__label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-4);
 }
 
 .price-cell[data-high='true'] {
@@ -353,6 +362,14 @@
   font-weight: 700;
   font-size: 15px;
   background: var(--surface);
+}
+
+.price-cell__input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.price-cell__error {
+  color: var(--danger-ink);
 }
 
 .mult-grid {
