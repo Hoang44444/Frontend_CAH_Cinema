@@ -4,7 +4,7 @@ import { cinemaApi, movieApi, showtimeApi } from '@/api/endpoints';
 import type { MovieFormat, ShowtimeDetailDTO, ShowtimeStatus } from '@/api/types';
 import { AdminTopbar } from '@/components/layout/RoleShells';
 import { Button, EmptyState, ErrorState, Field, Input, Loading, Modal } from '@/components/ui';
-import { addDays, dowDateLong, hhmm, isoDate, parseLocal, startOfToday, vnd } from '@/lib/format';
+import { addDays, dowDateLong, hhmm, isoDate, parseLocal, startOfToday, toMovieFormat, vnd } from '@/lib/format';
 import { useToast } from '@/store/toast';
 import './admin.css';
 
@@ -124,7 +124,7 @@ export default function AdminShowtimesPage() {
         showtimeId: show.showtimeId,
         movieId: show.movieId,
         roomId: show.roomId,
-        format: show.format as MovieFormat,
+        format: toMovieFormat(show.format),
         startTime: show.startTime,
         basePrice: Number(show.basePrice),
         status: show.status,
@@ -429,7 +429,7 @@ export default function AdminShowtimesPage() {
                   {editing.movieTitle}
                 </span>
                 <span style={{ fontSize: 13, color: 'var(--ink-4)' }}>
-                  {editing.cinemaName} · {editing.roomName} · {editing.format} · {editing.status}
+                  {editing.cinemaName} · {editing.roomName} · {toMovieFormat(editing.format)} · {editing.status}
                 </span>
               </div>
               <button type="button" className="modal__close" aria-label="Đóng" onClick={() => setEditing(null)}>
