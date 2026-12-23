@@ -13,7 +13,8 @@ export type SeatState = 'available' | 'selected' | 'sold' | 'locked' | 'prepare'
 
 export interface SeatCell {
   kind: 'seat' | 'aisle';
-  seat: SeatDTO | null;
+  /** One seat, both halves of a couple, or empty for an aisle. */
+  seats: SeatDTO[];
   /** Stable React key. */
   id: string;
   /** Label shown on the seat, e.g. "1" or "1-2" for a couple seat. */
@@ -32,10 +33,17 @@ export interface SeatRow {
   cells: SeatCell[];
 }
 
+export interface SeatTypeInfo {
+  typeName: SeatTypeName | string;
+  priceMultiplier: number;
+  /** Per-seat price for this showtime, when the backend sends it. */
+  price: number | null;
+}
+
 export interface SeatMapModel {
   rows: SeatRow[];
   /** Seat types present in this room, for the legend. */
-  types: Array<{ typeName: SeatTypeName | string; priceMultiplier: number }>;
+  types: SeatTypeInfo[];
   seatCount: number;
 }
 
@@ -44,16 +52,34 @@ function isAisle(seat: SeatDTO): boolean {
   return !Number.isInteger(Number(seat.row)) || !Number.isInteger(Number(seat.col));
 }
 
-export function seatName(seat: SeatDTO): string {
-  const rowLabel = seat.rowLabel ?? '';
-  const colLabel = seat.colLabel ?? '';
-  if (seat.seatType?.typeName === 'COUPLE' && colLabel) {
-    // Couple seats occupy two numbers: col 1 covers 1-2, col 2 covers 3-4, ...
-    const start = Number(colLabel) * 2 - 1;
-    return `${rowLabel}${start}-${start + 1}`;
+/**
+ * Splits seats into the units a customer can pick: a couple seat is two adjacent
+ * COUPLE seats of one row, which the backend only accepts together.
+ */
+export function groupSeats(seats: SeatDTO[]): SeatDTO[][] {
+  const couples = seats
+    .filter((seat) => seat.seatType?.typeName === 'COUPLE' && !isAisle(seat))
+    .sort((a, b) => Number(a.row) - Number(b.row) || Number(a.col) - Number(b.col));
+  const pairOf = new Map<number, SeatDTO[]>();
+  for (let i = 0; i + 1 < couples.length; i += 1) {
+    const [left, right] = [couples[i], couples[i + 1]];
+    if (Number(left.row) !== Number(right.row) || Number(right.col) - Number(left.col) !== 1) continue;
+    const pair = [left, right];
+    pairOf.set(left.seatId, pair);
+    pairOf.set(right.seatId, pair);
+    i += 1;
   }
-  return `${rowLabel}${colLabel}`;
+  // Set drops the second visit to a pair and keeps the original order.
+  return [...new Set(seats.map((seat) => pairOf.get(seat.seatId) ?? [seat]))];
 }
+
+/** "A1", or "H1-2" for a couple. */
+export function groupName(group: SeatDTO[]): string {
+  const name = `${group[0].rowLabel ?? ''}${group[0].colLabel ?? ''}`;
+  return group.length > 1 ? `${name}-${group[group.length - 1].colLabel ?? ''}` : name;
+}
+
+export const seatNames = (seats: SeatDTO[]): string[] => groupSeats(seats).map(groupName);
 
 function stateOf(seat: SeatDTO, selected: Set<number>): SeatState {
   if (selected.has(seat.seatId)) return 'selected';
@@ -61,6 +87,12 @@ function stateOf(seat: SeatDTO, selected: Set<number>): SeatState {
   if (seat.isSold || seat.occupancyStatus === 'SOLD') return 'sold';
   if (seat.isLocked || seat.occupancyStatus === 'LOCKED') return 'locked';
   return 'available';
+}
+
+/** A couple is only free when both halves are. */
+function groupState(group: SeatDTO[], selected: Set<number>): SeatState {
+  const states = group.map((seat) => stateOf(seat, selected));
+  return (['selected', 'prepare', 'sold', 'locked'] as const).find((state) => states.includes(state)) ?? 'available';
 }
 
 export function buildSeatMap(seats: SeatDTO[] | undefined, selectedIds: number[] = []): SeatMapModel {
@@ -75,7 +107,7 @@ export function buildSeatMap(seats: SeatDTO[] | undefined, selectedIds: number[]
     else byRow.set(rowValue, [seat]);
   }
 
-  const typeMap = new Map<string, number>();
+  const typeMap = new Map<string, SeatTypeInfo>();
   let seatCount = 0;
 
   const rows: SeatRow[] = [...byRow.entries()]
@@ -84,23 +116,33 @@ export function buildSeatMap(seats: SeatDTO[] | undefined, selectedIds: number[]
     .sort((a, b) => a[0] - b[0])
     .map(([rowValue, rowSeats]) => {
       const sorted = [...rowSeats].sort((a, b) => Number(a.col) - Number(b.col));
-      const cells: SeatCell[] = sorted.map((seat) => {
+      const cells: SeatCell[] = groupSeats(sorted).map((group) => {
+        const [seat] = group;
         const aisle = isAisle(seat);
         const typeName = seat.seatType?.typeName ?? 'NORMAL';
         if (!aisle) {
-          seatCount += 1;
-          if (!typeMap.has(typeName)) typeMap.set(typeName, Number(seat.seatType?.priceMultiplier ?? 1));
+          seatCount += group.length;
+          const known = typeMap.get(typeName);
+          if (!known) {
+            typeMap.set(typeName, {
+              typeName,
+              priceMultiplier: Number(seat.seatType?.priceMultiplier ?? 1),
+              price: seat.price ?? null,
+            });
+          } else {
+            known.price ??= seat.price ?? null;
+          }
         }
-        const name = seatName(seat);
+        const name = groupName(group);
         return {
           kind: aisle ? 'aisle' : 'seat',
-          seat: aisle ? null : seat,
+          seats: aisle ? [] : group,
           id: `s${seat.seatId}`,
           label: aisle ? '' : name.replace(seat.rowLabel ?? '', ''),
           name,
-          state: aisle ? 'prepare' : stateOf(seat, selected),
+          state: aisle ? 'prepare' : groupState(group, selected),
           typeName,
-          span: typeName === 'COUPLE' ? 2 : 1,
+          span: group.length,
         };
       });
 
@@ -112,9 +154,9 @@ export function buildSeatMap(seats: SeatDTO[] | undefined, selectedIds: number[]
     });
 
   const order: Record<string, number> = { NORMAL: 0, VIP: 1, COUPLE: 2, AISLE: 3 };
-  const types = [...typeMap.entries()]
-    .map(([typeName, priceMultiplier]) => ({ typeName, priceMultiplier }))
-    .sort((a, b) => (order[a.typeName] ?? 9) - (order[b.typeName] ?? 9));
+  const types = [...typeMap.values()].sort(
+    (a, b) => (order[a.typeName] ?? 9) - (order[b.typeName] ?? 9),
+  );
 
   return { rows, types, seatCount };
 }
@@ -128,14 +170,15 @@ export const SEAT_TYPE_VI: Record<string, string> = {
 
 /**
  * Calculates showtime price multiplier based on format and time slot.
- * Matches backend PriceConfigService logic and database price_configs.
+ * Fallback for when the backend sends no seat price: mirrors PriceConfigService
+ * with the seeded price_configs. A weekend replaces the time slot, never stacks.
  */
 export function getShowtimeMultiplier(format?: string | null, startTime?: string | null): number {
   let formatMul = 1.0;
   if (format) {
     const f = format.toUpperCase();
-    if (f.includes('IMAX')) formatMul = 1.5;
-    else if (f.includes('3D')) formatMul = 1.3;
+    if (f.includes('IMAX')) formatMul = 1.45;
+    else if (f.includes('3D')) formatMul = 1.2;
     else if (f.includes('2D')) formatMul = 1.0;
   }
 
@@ -148,9 +191,9 @@ export function getShowtimeMultiplier(format?: string | null, startTime?: string
         timeMul = 1.2;
       } else {
         const hour = d.getHours();
-        if (hour >= 6 && hour < 12) timeMul = 0.8;
+        if (hour >= 6 && hour < 12) timeMul = 0.9;
         else if (hour >= 12 && hour < 18) timeMul = 1.0;
-        else if (hour >= 18) timeMul = 1.2;
+        else timeMul = 1.15;
       }
     }
   }
@@ -160,11 +203,13 @@ export function getShowtimeMultiplier(format?: string | null, startTime?: string
 
 /**
  * Estimated seat price for the live subtotal while picking seats:
- * showtime base price x seat type multiplier x showtime format/time multiplier.
+ * the backend's price, else showtime base price x seat type multiplier x
+ * showtime format/time multiplier.
  */
 export function estimateSeatPrice(basePrice: number, seat: SeatDTO, showtimeMultiplier: number = 1.0): number {
-  const multiplier = Number(seat.seatType?.priceMultiplier ?? 1);
-  return Math.round(basePrice * multiplier * showtimeMultiplier);
+  if (seat.price !== null && seat.price !== undefined) return Number(seat.price);
+  // Not rounded: the backend adds up exact amounts, and vnd() rounds for display.
+  return basePrice * Number(seat.seatType?.priceMultiplier ?? 1) * showtimeMultiplier;
 }
 
 export function estimateSeatTotal(basePrice: number, seats: SeatDTO[], showtimeMultiplier: number = 1.0): number {

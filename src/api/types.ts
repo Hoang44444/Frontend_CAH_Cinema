@@ -307,6 +307,8 @@ export interface SeatDTO {
   isLocked: boolean | null;
   isSold: boolean | null;
   occupancyStatus: OccupancyStatus | string | null;
+  /** Giá thật của ghế ở suất đang xem; bản backend cũ chưa trả về. */
+  price?: number | null;
 }
 
 export interface CreateSeatDTO {

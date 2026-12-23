@@ -15,33 +15,46 @@ export interface SeatHold {
   expiresAt: number;
 }
 
-const KEY = 'cah.seatHold';
-
-export const seatHoldStore = {
-  save(hold: SeatHold) {
+function createSeatHoldStore(key: string) {
+  /** The live hold of this account, whatever its showtime, or null. */
+  function getAny(userId: number | undefined): SeatHold | null {
     try {
-      sessionStorage.setItem(KEY, JSON.stringify(hold));
-    } catch {
-      // Private mode / full quota: picking still works, it just can't survive a reload.
-    }
-  },
-  /** The live hold for this showtime and account, or null. */
-  getFor(showtimeId: number, userId: number | undefined): SeatHold | null {
-    try {
-      const raw = sessionStorage.getItem(KEY);
+      const raw = sessionStorage.getItem(key);
       if (!raw) return null;
       const hold = JSON.parse(raw) as SeatHold;
-      const mine = hold.showtimeId === showtimeId && hold.userId === userId;
-      return mine && hold.expiresAt > Date.now() && hold.seats.length > 0 ? hold : null;
+      return hold.userId === userId && hold.expiresAt > Date.now() && hold.seats.length > 0 ? hold : null;
     } catch {
       return null;
     }
-  },
-  clear() {
-    try {
-      sessionStorage.removeItem(KEY);
-    } catch {
-      // ignore
-    }
-  },
-};
+  }
+
+  return {
+    save(hold: SeatHold) {
+      try {
+        sessionStorage.setItem(key, JSON.stringify(hold));
+      } catch {
+        // Private mode / full quota: picking still works, it just can't survive a reload.
+      }
+    },
+    getAny,
+    /** The live hold for this showtime and account, or null. */
+    getFor(showtimeId: number, userId: number | undefined): SeatHold | null {
+      const hold = getAny(userId);
+      return hold?.showtimeId === showtimeId ? hold : null;
+    },
+    clear() {
+      try {
+        sessionStorage.removeItem(key);
+      } catch {
+        // ignore
+      }
+    },
+  };
+}
+
+export type SeatHoldStore = ReturnType<typeof createSeatHoldStore>;
+
+/** Customer seat map. */
+export const seatHoldStore = createSeatHoldStore('cah.seatHold');
+/** Staff counter, kept apart so the two screens never overwrite each other. */
+export const counterHoldStore = createSeatHoldStore('cah.counterSeatHold');
