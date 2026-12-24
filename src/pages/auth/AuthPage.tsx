@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { CHRISTMAS, ChristmasScene } from '@/components/seasonal/Christmas';
 import { authApi } from '@/api/endpoints';
 import { Button, Field, Input, Segmented, describeError } from '@/components/ui';
 import { Logo } from '@/components/layout/SiteLayout';
 import { useAuth } from '@/store/auth';
 import { useToast } from '@/store/toast';
 import { mmss } from '@/lib/format';
+import { googleAuthUrl, googleClientId, readGoogleReturn } from '@/lib/googleAuth';
+import { PHONE_ERROR, isValidPhone, normalizePhone } from '@/lib/phone';
 import './auth.css';
 
 type Tab = 'login' | 'register' | 'forgot';
@@ -64,10 +67,26 @@ export default function AuthPage() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const toast = useToast();
-  const { login, register, isAuthenticated } = useAuth();
+  const { login, loginWithGoogle, register, isAuthenticated } = useAuth();
 
   const [tab, setTab] = useState<Tab>('login');
   const redirect = params.get('redirect') || '/';
+  const [googleBusy, setGoogleBusy] = useState(false);
+
+  // Back from Google's account page. Cancelling there is not an error: just show the form again.
+  useEffect(() => {
+    const answer = readGoogleReturn(window.location.hash);
+    if (!answer) return;
+    // Take the token out of the address bar and history before anything else.
+    navigate(`/auth?redirect=${encodeURIComponent(answer.redirect)}`, { replace: true });
+    if (answer.invalid) toast.show('Phiên đăng nhập Google không hợp lệ. Vui lòng thử lại.', 'error');
+    if (!answer.idToken) return;
+    setGoogleBusy(true);
+    loginWithGoogle(answer.idToken)
+      .then(() => toast.success('Đăng nhập thành công.'))
+      .catch((error) => toast.error(error))
+      .finally(() => setGoogleBusy(false));
+  }, [loginWithGoogle, navigate, toast]);
 
   // Already signed in → go straight where the user was headed.
   useEffect(() => {
@@ -76,8 +95,12 @@ export default function AuthPage() {
 
   return (
     <div className="auth">
-      <aside className="auth__aside" style={{ backgroundColor: '#f2c9b8' }}>
-        <Logo />
+      <aside
+        className={`auth__aside${CHRISTMAS ? ' xmas-night' : ''}`}
+        style={CHRISTMAS ? undefined : { backgroundColor: '#f2c9b8' }}
+      >
+        {CHRISTMAS && <ChristmasScene />}
+        <Logo festive={CHRISTMAS} />
         <div className="stack" style={{ gap: 16 }}>
           <span className="auth__headline">
             Ghế đẹp
@@ -106,6 +129,12 @@ export default function AuthPage() {
         {tab === 'login' && (
           <LoginForm
             onForgot={() => setTab('forgot')}
+            googleBusy={googleBusy}
+            onGoogle={() => {
+              const clientId = googleClientId();
+              if (clientId) window.location.assign(googleAuthUrl(clientId, redirect));
+              else toast.show('Đăng nhập Google hiện chưa khả dụng. Vui lòng dùng email và mật khẩu.', 'error');
+            }}
             onSubmit={async (email, password) => {
               await login(email, password);
               toast.success('Đăng nhập thành công.');
@@ -140,9 +169,13 @@ export default function AuthPage() {
 function LoginForm({
   onSubmit,
   onForgot,
+  onGoogle,
+  googleBusy,
 }: {
   onSubmit: (email: string, password: string) => Promise<void>;
   onForgot: () => void;
+  onGoogle: () => void;
+  googleBusy: boolean;
 }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -213,11 +246,8 @@ function LoginForm({
         size="md"
         block
         style={{ height: 54 }}
-        onClick={() =>
-          setError(
-            'Đăng nhập Google cần Google Identity client-id. Backend đã có POST /api/v1/auth/google — truyền idToken vào authApi.googleLogin.',
-          )
-        }
+        loading={googleBusy}
+        onClick={onGoogle}
       >
         Tiếp tục với Google
       </Button>
@@ -280,7 +310,7 @@ function RegisterForm({
         password,
         name: name.trim(),
         otp,
-        phone: phone.trim() || undefined,
+        phone: normalizePhone(phone) || undefined,
       });
       onDone();
     } catch (caught) {
@@ -290,7 +320,7 @@ function RegisterForm({
     }
   }
 
-  const ready = otp.length === 6 && name.trim() && email.trim() && password.length >= 8;
+  const ready = otp.length === 6 && name.trim() && email.trim() && password.length >= 8 && isValidPhone(phone);
 
   return (
     <form className="auth__form" onSubmit={submit}>
@@ -308,8 +338,10 @@ function RegisterForm({
             style={{ height: 48 }}
           />
         </Field>
-        <Field label="Điện thoại (tùy chọn)">
+        <Field label="Điện thoại (tùy chọn)" error={isValidPhone(phone) ? undefined : PHONE_ERROR}>
           <Input
+            inputMode="tel"
+            autoComplete="tel"
             placeholder="0901 234 567"
             value={phone}
             onChange={(event) => setPhone(event.target.value)}

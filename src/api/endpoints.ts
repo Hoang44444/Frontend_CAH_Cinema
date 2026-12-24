@@ -25,6 +25,7 @@ import type {
   ConfirmPaymentResponseDTO,
   CreateBookingRequestDTO,
   CreateBookingResponseDTO,
+  CreateSeatDTO,
   CreateShowtimeDTO,
   CreateStaffBookingRequestDTO,
   CreateVoucherRequestDTO,
@@ -50,6 +51,7 @@ import type {
   ReplaceSeatMapRequest,
   RoomResponseDTO,
   SeatDTO,
+  SeatTypeDTO,
   ShowtimeDetailDTO,
   Slice,
   StripeCheckoutResponse,
@@ -151,17 +153,17 @@ export const cinemaApi = {
   adminCreate: (payload: CinemaRequest) => http.post<CinemaResponseDTO>(`${V1}/admin/cinemas`, payload),
 
   adminUpdate: (cinemaId: number, payload: CinemaRequest) =>
-    http.put<CinemaResponseDTO>(`${V1}/admin/cinemas/${cinemaId}`, payload),
+    http.put<CinemaResponseDTO>(`${V1}/admin/cinemas/${cinemaId}`, { ...payload, cinemaId }),
 
   adminDelete: (cinemaId: number) => http.delete<unknown>(`${V1}/admin/cinemas/${cinemaId}`),
 
   rooms: (cinemaId: number) => http.get<RoomResponseDTO[]>(`${V1}/admin/cinemas/${cinemaId}/rooms`),
 
   createRoom: (cinemaId: number, roomName: string) =>
-    http.post<RoomResponseDTO>(`${V1}/admin/cinemas/${cinemaId}/rooms`, { roomName }),
+    http.post<RoomResponseDTO>(`${V1}/admin/cinemas/${cinemaId}/rooms`, { cinemaId, roomName }),
 
   updateRoom: (roomId: number, roomName: string) =>
-    http.put<RoomResponseDTO>(`${V1}/admin/cinemas/rooms/${roomId}`, { roomName }),
+    http.put<RoomResponseDTO>(`${V1}/admin/cinemas/rooms/${roomId}`, { roomId, roomName }),
 
   deleteRoom: (roomId: number) => http.delete<unknown>(`${V1}/admin/cinemas/rooms/${roomId}`),
 };
@@ -213,7 +215,13 @@ export const seatApi = {
 
   adminByRoom: (roomId: number) => http.get<SeatDTO[]>(`${V1}/admin/seats/rooms/${roomId}`),
 
-  adminReplace: (payload: ReplaceSeatMapRequest) => http.put<SeatDTO[]>(`${V1}/admin/seats/replace`, payload),
+  adminTypes: () => http.get<SeatTypeDTO[]>(`${V1}/admin/seats/types`),
+
+  /** Chỉ dùng cho phòng chưa có ghế; phòng đã có sơ đồ thì dùng adminReplace. */
+  adminCreate: (seats: CreateSeatDTO[]) => http.post<unknown>(`${V1}/admin/seats/create`, seats),
+
+  /** Backend tạo phòng mới cùng tên với sơ đồ mới, không trả về ghế. */
+  adminReplace: (payload: ReplaceSeatMapRequest) => http.put<unknown>(`${V1}/admin/seats/replace`, payload),
 
   adminDeleteByRoom: (roomId: number) => http.delete<unknown>(`${V1}/admin/seats/delete/${roomId}`),
 };

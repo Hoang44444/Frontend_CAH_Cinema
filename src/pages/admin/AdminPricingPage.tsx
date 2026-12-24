@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { holidayApi, priceConfigApi } from '@/api/endpoints';
 import type { DayType, MovieFormat, PriceConfigResponse, TimeSlot } from '@/api/types';
@@ -12,7 +12,6 @@ import {
   Input,
   Loading,
   Modal,
-  Segmented,
   Toggle,
 } from '@/components/ui';
 import { ddmmyyyy, isoDate, vnd } from '@/lib/format';
@@ -34,27 +33,75 @@ const SLOTS: Array<{ value: TimeSlot; label: string }> = [
 /** Reference ticket price used to preview what a multiplier means in đồng. */
 const SAMPLE_BASE = 85_000;
 
+/** Số chiều (loại ngày, khung giờ, định dạng) mà một dòng cấu hình đặt giá trị. */
+const dimensionCount = (config: PriceConfigResponse) =>
+  [config.dayType, config.timeSlot, config.movieFormat].filter(Boolean).length;
+
+function combinedLabel(config: PriceConfigResponse): string {
+  const parts = [
+    DAY_TYPES.find((item) => item.value === config.dayType)?.label,
+    SLOTS.find((item) => item.value === config.timeSlot)?.label,
+    config.movieFormat,
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(' ') : 'Áp dụng chung';
+}
+
+/** Lý do hệ số không lưu được, hoặc null nếu hợp lệ. */
+function multiplierError(value: string): string | null {
+  const text = value.trim();
+  if (text === '' || !Number.isFinite(Number(text))) return 'Hãy nhập hệ số giá.';
+  if (Number(text) <= 0) return 'Hệ số giá phải lớn hơn 0.';
+  if (Number(text) > 99.99) return 'Hệ số giá không được vượt quá 99,99.';
+  if (!/^\d*(\.\d{0,2})?$/.test(text)) return 'Hệ số giá chỉ được có tối đa 2 chữ số thập phân.';
+  return null;
+}
+
 /** 5e — price multipliers per day type / time slot / format, plus holidays. */
 export default function AdminPricingPage() {
   const toast = useToast();
   const queryClient = useQueryClient();
 
-  const [format, setFormat] = useState<MovieFormat>('2D');
   const [draft, setDraft] = useState<Record<number, string>>({});
+  const [configErrors, setConfigErrors] = useState<Record<number, string>>({});
   const [holidayModal, setHolidayModal] = useState<'create' | number | null>(null);
   const [holidayForm, setHolidayForm] = useState({ date: isoDate(new Date()), name: '', isRecurring: true });
 
   const configs = useQuery({ queryKey: ['admin', 'price-config'], queryFn: priceConfigApi.all });
   const holidays = useQuery({ queryKey: ['admin', 'holidays'], queryFn: holidayApi.all });
 
-  /** configId lookup by (dayType, timeSlot, format). */
-  const byCell = useMemo(() => {
-    const map = new Map<string, PriceConfigResponse>();
-    for (const config of configs.data ?? []) {
-      map.set(`${config.dayType}|${config.timeSlot}|${config.movieFormat}`, config);
-    }
-    return map;
-  }, [configs.data]);
+  const rows = configs.data ?? [];
+  const singles = rows.filter((config) => dimensionCount(config) === 1);
+  const combined = rows.filter((config) => dimensionCount(config) !== 1);
+  const configGroups = [
+    {
+      title: 'Loại ngày',
+      cells: DAY_TYPES.map(({ value, label }) => ({ label, config: singles.find((c) => c.dayType === value) })),
+    },
+    {
+      title: 'Khung giờ',
+      cells: SLOTS.map(({ value, label }) => ({ label, config: singles.find((c) => c.timeSlot === value) })),
+    },
+    {
+      title: 'Định dạng',
+      cells: FORMATS.map((value) => ({ label: value, config: singles.find((c) => c.movieFormat === value) })),
+    },
+    { title: 'Cấu hình kết hợp', cells: combined.map((config) => ({ label: combinedLabel(config), config })) },
+  ].filter((group) => group.cells.length > 0);
+
+  const clearDraft = (configId: number) =>
+    setDraft((current) => {
+      const copy = { ...current };
+      delete copy[configId];
+      return copy;
+    });
+
+  const setConfigError = (configId: number, message: string | null) =>
+    setConfigErrors((current) => {
+      const copy = { ...current };
+      if (message) copy[configId] = message;
+      else delete copy[configId];
+      return copy;
+    });
 
   const updateConfig = useMutation({
     mutationFn: (payload: { config: PriceConfigResponse; multiplier: number }) =>
@@ -67,9 +114,10 @@ export default function AdminPricingPage() {
       }),
     onSuccess: (_, variables) => {
       toast.success('Đã cập nhật hệ số giá.');
+      // Giữ lại giá trị mới hơn nếu ô đã được sửa tiếp trong lúc đang lưu.
       setDraft((current) => {
         const copy = { ...current };
-        delete copy[variables.config.configId];
+        if (Number(copy[variables.config.configId]) === variables.multiplier) delete copy[variables.config.configId];
         return copy;
       });
       void queryClient.invalidateQueries({ queryKey: ['admin', 'price-config'] });
@@ -128,15 +176,7 @@ export default function AdminPricingPage() {
         {/* ---- Price multipliers ---- */}
         <Card flat style={{ padding: '20px 22px' }}>
           <div className="stack" style={{ gap: 16 }}>
-            <div className="row-between" style={{ gap: 16, flexWrap: 'wrap' }}>
-              <span style={{ fontWeight: 700, fontSize: 16 }}>Hệ số giá theo ngày &amp; khung giờ</span>
-              <Segmented<MovieFormat>
-                accent
-                value={format}
-                onChange={setFormat}
-                options={FORMATS.map((value) => ({ value, label: value }))}
-              />
-            </div>
+            <span style={{ fontWeight: 700, fontSize: 16 }}>Hệ số giá</span>
 
             {configs.isLoading ? (
               <Loading inline />
@@ -145,82 +185,85 @@ export default function AdminPricingPage() {
             ) : (configs.data?.length ?? 0) === 0 ? (
               <EmptyState
                 title="Chưa có cấu hình giá"
-                description="Bảng price_configs trống. Seed dữ liệu bằng seed_background_data.sql trước."
+                description="Hệ thống chưa có hệ số giá nào để chỉnh sửa."
               />
             ) : (
-              <div className="price-grid">
-                <span />
-                {SLOTS.map((slot) => (
-                  <span key={slot.value} style={{ color: 'var(--ink-5)', fontWeight: 600 }}>
-                    {slot.label}
-                  </span>
-                ))}
-
-                {DAY_TYPES.map((dayType) => (
-                  <div key={dayType.value} style={{ display: 'contents' }}>
-                    <span style={{ fontWeight: 600, alignSelf: 'center' }}>{dayType.label}</span>
-                    {SLOTS.map((slot) => {
-                      const config = byCell.get(`${dayType.value}|${slot.value}|${format}`);
-                      if (!config) {
-                        return (
-                          <div className="price-cell" key={slot.value} style={{ opacity: 0.6 }}>
-                            <span className="price-cell__m">—</span>
-                            <span className="price-cell__p">chưa cấu hình</span>
-                          </div>
-                        );
-                      }
-                      const pending = draft[config.configId];
-                      const value = pending ?? String(config.multiplier);
-                      const numeric = Number(value);
+              configGroups.map((group) => (
+                <div className="price-grid" key={group.title} role="group" aria-label={group.title}>
+                  <span className="price-grid__title">{group.title}</span>
+                  {group.cells.map(({ label, config }) => {
+                    if (!config) {
                       return (
-                        <div
-                          className="price-cell"
-                          key={slot.value}
-                          data-high={Number(config.multiplier) >= 1.5}
-                        >
-                          <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                            <span className="price-cell__m">×</span>
-                            <input
-                              className="price-cell__input"
-                              type="number"
-                              step="0.05"
-                              min="0.01"
-                              max="999.99"
-                              value={value}
-                              aria-label={`Hệ số ${dayType.label} ${slot.label} ${format}`}
-                              onChange={(event) =>
-                                setDraft({ ...draft, [config.configId]: event.target.value })
-                              }
-                              onBlur={() => {
-                                if (pending === undefined) return;
-                                if (!Number.isFinite(numeric) || numeric <= 0) {
-                                  setDraft((current) => {
-                                    const copy = { ...current };
-                                    delete copy[config.configId];
-                                    return copy;
-                                  });
-                                  return;
-                                }
-                                if (numeric !== Number(config.multiplier)) {
-                                  updateConfig.mutate({ config, multiplier: numeric });
-                                }
-                              }}
-                            />
-                          </span>
-                          <span className="price-cell__p">
-                            {vnd(Math.round((SAMPLE_BASE * (Number.isFinite(numeric) ? numeric : 1)) / 1000) * 1000)}
-                          </span>
+                        <div className="price-cell" key={label} style={{ opacity: 0.6 }}>
+                          <span className="price-cell__label">{label}</span>
+                          <span className="price-cell__m">—</span>
+                          <span className="price-cell__p">chưa cấu hình</span>
                         </div>
                       );
-                    })}
-                  </div>
-                ))}
-              </div>
+                    }
+                    const { configId } = config;
+                    const pending = draft[configId];
+                    const value = pending ?? String(config.multiplier);
+                    const numeric = Number(value);
+                    const error = configErrors[configId];
+                    const unused = config.dayType === 'WEEKDAY' && dimensionCount(config) === 1;
+                    return (
+                      <div className="price-cell" key={configId} data-high={Number(config.multiplier) >= 1.5}>
+                        <span className="price-cell__label">{label}</span>
+                        <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <span className="price-cell__m">×</span>
+                          <input
+                            className="price-cell__input"
+                            type="number"
+                            step="0.01"
+                            min="0.01"
+                            max="99.99"
+                            value={value}
+                            aria-label={`Hệ số ${label}`}
+                            aria-invalid={error ? true : undefined}
+                            aria-describedby={`price-hint-${configId}`}
+                            onChange={(event) => {
+                              setDraft({ ...draft, [configId]: event.target.value });
+                              setConfigError(configId, null);
+                            }}
+                            onBlur={(event) => {
+                              // Ô số chứa ký tự lạ trả về chuỗi rỗng, có thể không kích hoạt onChange.
+                              const typed = event.target.validity.badInput ? '' : value;
+                              const message = multiplierError(typed);
+                              setConfigError(configId, message);
+                              if (message || pending === undefined) return;
+                              if (numeric === Number(config.multiplier)) clearDraft(configId);
+                              else updateConfig.mutate({ config, multiplier: numeric });
+                            }}
+                          />
+                        </span>
+                        <span id={`price-hint-${configId}`} className="price-cell__p">
+                          {error ? (
+                            <span role="alert" className="price-cell__error">
+                              {error}
+                            </span>
+                          ) : unused ? (
+                            'Không tính vào giá'
+                          ) : (
+                            vnd(Math.round((SAMPLE_BASE * (Number.isFinite(numeric) ? numeric : 1)) / 1000) * 1000)
+                          )}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              ))
             )}
 
             <span className="note">
-              Giá vé = giá gốc suất × hệ số loại ghế × hệ số ngày/khung giờ/định dạng. Ví dụ trên dùng giá gốc{' '}
-              {vnd(SAMPLE_BASE)}, ghế thường. Booking đã tạo giữ nguyên giá cũ. Sửa ô rồi rời khỏi ô để lưu.
+              Giá vé = giá gốc của suất × hệ số loại ghế × hệ số thời điểm × hệ số định dạng. Hệ số thời điểm chỉ lấy
+              một giá trị: ngày lễ dùng hệ số Ngày lễ, thứ Bảy và Chủ nhật dùng hệ số Cuối tuần, các ngày còn lại dùng
+              hệ số theo khung giờ. Vì vậy ngày lễ và cuối tuần không tính thêm khung giờ, còn hệ số Ngày thường không
+              ảnh hưởng đến giá vé.
+            </span>
+            <span className="note">
+              Số tiền trong mỗi ô là {vnd(SAMPLE_BASE)} nhân riêng với hệ số đó. Vé đã đặt giữ nguyên giá cũ. Sửa ô rồi
+              rời khỏi ô để lưu.
             </span>
 
             <div className="mult-grid">
@@ -239,8 +282,7 @@ export default function AdminPricingPage() {
               ))}
             </div>
             <span className="note">
-              Hệ số loại ghế nằm trong bảng <span className="mono">seat_types</span> và chưa có endpoint để sửa —
-              các giá trị trên là giá trị seed mặc định.
+              Hệ số loại ghế ở trên là giá trị mặc định và hiện chưa chỉnh sửa được tại đây.
             </span>
           </div>
         </Card>
@@ -267,7 +309,7 @@ export default function AdminPricingPage() {
             ) : holidays.isError ? (
               <ErrorState error={holidays.error} onRetry={() => void holidays.refetch()} />
             ) : (holidays.data?.length ?? 0) === 0 ? (
-              <EmptyState title="Chưa có ngày lễ" description="Thêm ngày lễ để áp hệ số giá HOLIDAY." />
+              <EmptyState title="Chưa có ngày lễ" description="Thêm ngày lễ để áp hệ số giá ngày lễ." />
             ) : (
               holidays.data?.map((holiday) => (
                 <div className="holiday-row" key={holiday.holidayId}>

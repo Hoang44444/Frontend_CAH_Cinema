@@ -2,7 +2,7 @@
 
 :root {
   /* Brand */
-  --accent: #d9481c;
+  --accent: #bd3c14;
   --accent-ink: #141110;
   --accent-soft: #fbede6;
   --accent-link: #b23a14;
@@ -28,15 +28,15 @@
   --ink-2: #2e2925;
   --ink-3: #4a433e;
   --ink-4: #6e645b;
-  --ink-5: #7a7066;
+  --ink-5: #756b61;
   --ink-6: #9a9086;
   --ink-7: #b5aa9c;
 
   /* Status */
-  --ok: #1f9d5c;
+  --ok: #177a46;
   --ok-deep: #0b2617;
   --warn: #d98a1f;
-  --danger: #e5484d;
+  --danger: #cf353a;
   --danger-ink: #c9302c;
   --danger-line: #e9b5b3;
   --danger-soft: #fbe3e2;
@@ -65,6 +65,8 @@
   /* Typography */
   --font-body: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
   --font-display: 'Big Shoulders Display', 'Be Vietnam Pro', sans-serif;
+  /* Chữ hoa có dấu của font này cao 1.13em và xuống 0.14em; nhỏ hơn mức này là dấu đè sang dòng khác. */
+  --leading-display: 1.28;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
 
   /* Radii */

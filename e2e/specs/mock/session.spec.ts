@@ -24,8 +24,7 @@ test('SEC-03 token hết hạn thì refresh một lần rồi gọi lại @P0', 
   expect(mockApi.callsTo('GET', ME).at(-1)?.headers.authorization).toBe('Bearer token-moi');
 });
 
-// Lỗi đã xác nhận: AuthProvider gọi clearSession() với mọi lỗi của /users/me, không riêng 401.
-test.fail('SEC-09 /users/me lỗi 500 không được xóa phiên đăng nhập @P1', async ({ page, mockApi, loginAs }) => {
+test('SEC-09 /users/me lỗi 500 không được xóa phiên đăng nhập @P1', async ({ page, mockApi, loginAs }) => {
   await loginAs('ROLE_USER');
   mockApi.on('GET', ME, fail(500, 'INTERNAL_ERROR', 'Lỗi hệ thống'));
   const checked = page.waitForResponse('**/api/v1/users/me');

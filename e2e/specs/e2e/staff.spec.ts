@@ -7,8 +7,7 @@ import { bookAndPay, pickSeats, seatButton } from '../../pages/booking';
 /** Suất sắp chiếu: nằm trong hôm nay, đã mở cửa soát vé và vẫn còn nhận đặt vé. */
 const SOON_MINUTES = 5;
 
-// Lỗi đã xác nhận: CounterPage không gọi API giữ ghế, backend từ chối vì "ghế không còn được giữ bởi bạn".
-test.fail('CNT-01 bán tiền mặt cho khách vãng lai @P0', async ({ page, signIn, createShowtime }) => {
+test('CNT-01 bán tiền mặt cho khách vãng lai @P0', async ({ page, signIn, createShowtime }) => {
   const showtime = await createShowtime({ start: vnDateTime(SOON_MINUTES) });
   await signIn(STAFF_EMAIL);
 

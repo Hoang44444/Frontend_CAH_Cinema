@@ -42,16 +42,14 @@ const PRICE_VARIANTS: Array<{
   day: DayKind | 'holiday';
   time: string;
   format: ShowtimeFormat;
-  /** Lỗi đã xác nhận: getShowtimeMultiplier() chép cứng hệ số, khác bảng price_configs của backend. */
-  knownMismatch?: boolean;
 }> = [
   { name: 'ngày thường, buổi chiều, 2D', day: 'weekday', time: '14:00:00', format: '2D' },
   { name: 'cuối tuần, 2D', day: 'weekend', time: '14:00:00', format: '2D' },
-  { name: 'ngày thường, buổi sáng, 2D', day: 'weekday', time: '10:00:00', format: '2D', knownMismatch: true },
-  { name: 'ngày thường, buổi tối, 2D', day: 'weekday', time: '20:00:00', format: '2D', knownMismatch: true },
-  { name: 'ngày thường, buổi chiều, 3D', day: 'weekday', time: '14:00:00', format: '3D', knownMismatch: true },
-  { name: 'ngày thường, buổi chiều, IMAX', day: 'weekday', time: '14:00:00', format: 'IMAX', knownMismatch: true },
-  { name: 'ngày lễ, 2D', day: 'holiday', time: '14:00:00', format: '2D', knownMismatch: true },
+  { name: 'ngày thường, buổi sáng, 2D', day: 'weekday', time: '10:00:00', format: '2D' },
+  { name: 'ngày thường, buổi tối, 2D', day: 'weekday', time: '20:00:00', format: '2D' },
+  { name: 'ngày thường, buổi chiều, 3D', day: 'weekday', time: '14:00:00', format: '3D' },
+  { name: 'ngày thường, buổi chiều, IMAX', day: 'weekday', time: '14:00:00', format: 'IMAX' },
+  { name: 'ngày lễ, 2D', day: 'holiday', time: '14:00:00', format: '2D' },
 ];
 
 for (const variant of PRICE_VARIANTS) {
@@ -63,7 +61,6 @@ for (const variant of PRICE_VARIANTS) {
     createShowtime,
     vnpay,
   }) => {
-    test.fail(variant.knownMismatch === true, 'Frontend tính giá khác backend');
     const weekdays = await db.plainDays('weekday');
     const date = variant.day === 'holiday' ? weekdays[1] : (await db.plainDays(variant.day))[0];
     if (variant.day === 'holiday') await db.addHoliday(date);
@@ -137,8 +134,7 @@ test('SEAT-04 hai khách tranh một ghế thì chỉ một người giữ đư�
   await expect(seatButton(page, 'A2')).toHaveAttribute('aria-pressed', 'true');
 });
 
-// Lỗi đã xác nhận: SeatsPage chỉ nhả ghế ở pagehide, nên điều hướng trong SPA để lại lock của chính mình.
-test.fail('SEAT-06 bấm Back rồi quay lại vẫn chọn lại được ghế của mình @P0', async ({
+test('SEAT-06 bấm Back rồi quay lại vẫn còn giữ ghế của mình @P0', async ({
   page,
   db,
   signIn,
@@ -150,6 +146,8 @@ test.fail('SEAT-06 bấm Back rồi quay lại vẫn chọn lại được ghế
   await signIn(customer);
   await openSeatMap(page, showtime);
   await pickSeats(page, 'A2');
+  // Ghế sáng ngay khi bấm; đồng hồ chỉ hiện khi server đã giữ ghế xong.
+  await expect(page.getByTestId('seat-hold-timer')).toBeVisible();
 
   await page.goBack();
   await page.getByTestId(`showtime-${showtime.id}`).click();
@@ -157,5 +155,8 @@ test.fail('SEAT-06 bấm Back rồi quay lại vẫn chọn lại được ghế
   await page.reload();
 
   await expect(seatButton(page, 'A2')).toBeEnabled();
-  await pickSeats(page, 'A2');
+  await expect(seatButton(page, 'A2')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('seat-hold-timer')).toBeVisible();
+
+  await continueToCheckout(page);
 });

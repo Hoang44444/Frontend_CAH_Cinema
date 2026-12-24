@@ -17,7 +17,7 @@ export default function PromotionsPage() {
 
   return (
     <section className="section">
-      <h1 className="display" style={{ fontSize: 64, lineHeight: 0.9 }}>
+      <h1 className="display" style={{ fontSize: 64 }}>
         Ưu đãi
       </h1>
 

@@ -89,8 +89,60 @@
   font-family: var(--font-display);
   font-weight: 900;
   font-size: 34px;
-  line-height: 1;
+  line-height: var(--leading-display);
   text-transform: uppercase;
+}
+
+.counter-stage__hold {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 16px;
+  color: var(--accent);
+}
+
+/* Disables everything inside without adding a box of its own. */
+.counter-lock {
+  display: contents;
+}
+
+.counter-waiting,
+.counter-unpaid {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border-radius: var(--r-md);
+  background: var(--surface-muted);
+  font-size: 13px;
+}
+
+.counter-unpaid {
+  flex-direction: column;
+  align-items: flex-start;
+  border: 1px solid var(--danger);
+}
+
+.counter-qr {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+}
+
+.counter-qr__link {
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.counter-qr__result {
+  font-weight: 600;
+  color: var(--danger);
+}
+
+.counter-qr__result[data-paid='true'] {
+  color: var(--ok);
 }
 
 .counter-total {
@@ -216,7 +268,7 @@
   font-family: var(--font-display);
   font-weight: 900;
   font-size: 40px;
-  line-height: 1;
+  line-height: var(--leading-display);
   text-transform: uppercase;
 }
 

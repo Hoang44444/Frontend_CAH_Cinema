@@ -43,8 +43,4 @@ Các test dùng `test.fail()` đang ghi nhận lỗi thật của app. Khi sửa
 |---|---|
 | `PAY-03` | Có `vnp_ResponseCode=00` trên URL là báo thành công dù booking còn PENDING |
 | `PAY-04` | `GET /bookings/{id}` lỗi thì vẫn quay "Đang xác nhận thanh toán" |
-| `CHK-06` (5 biến thể) | Frontend chép cứng hệ số giá, khác `price_configs` và bỏ qua ngày lễ |
-| `SEAT-06` | Bấm Back khỏi màn ghế, quay lại không chọn được ghế của chính mình |
-| `CNT-01` | Màn quầy không giữ ghế trước khi tạo đơn, backend từ chối |
-| `SEC-09` | `/users/me` lỗi bất kỳ cũng xóa phiên đăng nhập |
 | `TIX-09` | Vé đã hủy biến mất khỏi "Vé của tôi" |

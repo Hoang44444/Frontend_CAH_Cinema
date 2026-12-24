@@ -1,131 +1,41 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { useMutation, useQuery } from '@tanstack/react-query';
-import { seatApi } from '@/api/endpoints';
-import type { SeatDTO } from '@/api/types';
 import { SeatMap } from '@/components/seat/SeatMap';
 import { SiteHeader, Stepper } from '@/components/layout/SiteLayout';
 import { Button, ErrorState, Loading, PosterBox, RatingBadge } from '@/components/ui';
 import { dowDateLong, hhmm, mmss, vnd } from '@/lib/format';
-import { estimateSeatTotal, getShowtimeMultiplier, seatName } from '@/lib/seatmap';
+import { estimateSeatTotal, getShowtimeMultiplier, groupName, groupSeats, seatNames } from '@/lib/seatmap';
 import { posterTint } from '@/lib/palette';
+import { useSeatHold } from '@/lib/useSeatHold';
 import { bookingDraftStore, showtimeContextStore } from '@/store/bookingDraft';
-import { useToast } from '@/store/toast';
+import { seatHoldStore } from '@/store/seatHold';
 import './booking.css';
-
-/** Seats are held in Redis for five minutes (BookingService's lock TTL). */
-const HOLD_SECONDS = 5 * 60;
-/** Refresh availability so other people's locks show up while picking. */
-const POLL_MS = 15_000;
 
 export default function SeatsPage() {
   const { showtimeId: param } = useParams();
   const showtimeId = Number(param);
   const navigate = useNavigate();
-  const toast = useToast();
 
   const context = useMemo(() => showtimeContextStore.get(showtimeId), [showtimeId]);
 
-  const [selected, setSelected] = useState<SeatDTO[]>([]);
-  const [hold, setHold] = useState<number | null>(null);
-  const [locking, setLocking] = useState(false);
-  const holdRef = useRef<number | null>(null);
-
-  const seats = useQuery({
-    queryKey: ['seats', showtimeId],
-    queryFn: () => seatApi.byShowtime(showtimeId),
-    enabled: Number.isFinite(showtimeId),
-    refetchInterval: POLL_MS,
+  // A reload (or coming back from checkout) picks up the seats this tab still holds.
+  const { seats, selected, busy, secondsLeft, toggle } = useSeatHold(showtimeId, {
+    store: seatHoldStore,
+    keepOnLeave: true,
   });
 
-  const releaseAll = useCallback(
-    (toRelease: SeatDTO[]) => {
-      for (const seat of toRelease) {
-        void seatApi.unlock(seat.seatId, showtimeId).catch(() => undefined);
-      }
-    },
-    [showtimeId],
-  );
-
-  // Countdown on the Redis hold; when it runs out the locks are gone server-side.
-  useEffect(() => {
-    if (hold === null) return;
-    if (hold <= 0) {
-      setSelected((current) => {
-        if (current.length) {
-          toast.show('Hết thời gian giữ ghế. Vui lòng chọn lại.', 'error');
-          releaseAll(current);
-        }
-        return [];
-      });
-      setHold(null);
-      void seats.refetch();
-      return;
-    }
-    const timer = window.setTimeout(() => setHold((current) => (current === null ? null : current - 1)), 1000);
-    return () => window.clearTimeout(timer);
-  }, [hold, releaseAll, seats, toast]);
-
-  holdRef.current = hold;
-
-  // Drop locks if the tab is closed mid-selection so seats free up immediately.
-  useEffect(() => {
-    const onUnload = () => {
-      for (const seat of selected) {
-        void seatApi.unlock(seat.seatId, showtimeId).catch(() => undefined);
-      }
-    };
-    window.addEventListener('pagehide', onUnload);
-    return () => window.removeEventListener('pagehide', onUnload);
-  }, [selected, showtimeId]);
-
-  const lock = useMutation({
-    mutationFn: (seat: SeatDTO) => seatApi.lock(seat.seatId, showtimeId),
-  });
-
-  async function toggle(seat: SeatDTO) {
-    const isSelected = selected.some((picked) => picked.seatId === seat.seatId);
-
-    if (isSelected) {
-      setSelected((current) => current.filter((picked) => picked.seatId !== seat.seatId));
-      try {
-        await seatApi.unlock(seat.seatId, showtimeId);
-      } catch {
-        // The hold expires on its own; nothing to recover here.
-      }
-      if (selected.length === 1) setHold(null);
-      return;
-    }
-
-    setLocking(true);
-    try {
-      await lock.mutateAsync(seat);
-      setSelected((current) => [...current, seat]);
-      // Start (or keep) the 5-minute window from the first successful lock.
-      if (holdRef.current === null) setHold(HOLD_SECONDS);
-    } catch (error) {
-      toast.error(error);
-      void seats.refetch();
-    } finally {
-      setLocking(false);
-    }
-  }
-
-  // Mỗi ghế đã được lock ngay lúc bấm chọn. /seats/pre-lock là SETNX nên gọi lại
   const showtimeMultiplier = useMemo(
     () => getShowtimeMultiplier(context?.format, context?.startTime),
     [context?.format, context?.startTime],
   );
 
-  // trên chính những ghế mình đang giữ thì luôn trả 400 "ghế đang được người khác
-  // giữ" — nó dành cho việc lock một lô ghế chưa giữ. Quyền giữ ghế được backend
-  // kiểm tra lại khi tạo booking (promoteLocksForCheckout), nên bước này chỉ cần
-  // lưu nháp rồi đi tiếp.
+  // Mỗi ghế đã được giữ ngay lúc bấm chọn. Quyền giữ ghế được backend kiểm tra lại
+  // khi tạo booking (promoteLocksForCheckout), nên bước này chỉ cần lưu nháp rồi đi tiếp.
   function continueToCheckout() {
     bookingDraftStore.save({
       showtimeId,
       seatIds: selected.map((seat) => seat.seatId),
-      seatNames: selected.map(seatName),
+      seatNames: seatNames(selected),
       estimatedSeatTotal: estimateSeatTotal(context?.basePrice ?? 0, selected, showtimeMultiplier),
       context,
     });
@@ -157,9 +67,9 @@ export default function SeatsPage() {
             <SeatMap
               seats={seats.data}
               selectedIds={selected.map((seat) => seat.seatId)}
-              onToggle={(seat) => void toggle(seat)}
-              basePrice={context?.basePrice ? Math.round(context.basePrice * showtimeMultiplier) : undefined}
-              disabled={locking}
+              onToggle={(group) => void toggle(group)}
+              basePrice={context ? context.basePrice * showtimeMultiplier : undefined}
+              disabled={busy}
             />
           )}
         </div>
@@ -210,17 +120,18 @@ export default function SeatsPage() {
               </span>
             ) : (
               <div className="seat-chips">
-                {selected.map((seat) => (
+                {groupSeats(selected).map((group) => (
                   <button
                     type="button"
                     className="seat-chip"
-                    key={seat.seatId}
-                    onClick={() => void toggle(seat)}
+                    key={group[0].seatId}
+                    disabled={busy}
+                    onClick={() => void toggle(group)}
                     title="Bỏ chọn ghế này"
                   >
-                    <span className="seat-chip__name">{seatName(seat)}</span>
-                    <span style={{ color: 'var(--ink-4)' }}>{seat.seatType?.typeName}</span>
-                    <span style={{ color: 'var(--ink-6)' }}>×</span>
+                    <span className="seat-chip__name">{groupName(group)}</span>
+                    <span style={{ color: 'var(--ink-4)' }}>{group[0].seatType?.typeName}</span>
+                    <span style={{ color: 'var(--ink-5)' }}>×</span>
                   </button>
                 ))}
               </div>
@@ -229,11 +140,11 @@ export default function SeatsPage() {
 
           <div className="grow" />
 
-          {hold !== null && (
+          {secondsLeft !== null && (
             <div className="hold-bar">
               <span style={{ color: 'var(--ink-3)' }}>Giữ ghế còn</span>
               <span className="hold-bar__time" data-testid="seat-hold-timer">
-                {mmss(hold)}
+                {mmss(secondsLeft)}
               </span>
             </div>
           )}
@@ -247,7 +158,7 @@ export default function SeatsPage() {
             </span>
           </div>
 
-          {!context && (
+          {!context && seats.data?.every((seat) => seat.price == null) && (
             <span className="note">
               Chưa có thông tin suất chiếu. Vui lòng quay lại chọn suất để xem giá vé chính xác.
             </span>
@@ -256,7 +167,7 @@ export default function SeatsPage() {
           <Button
             size="lg"
             block
-            disabled={selected.length === 0}
+            disabled={selected.length === 0 || busy}
             onClick={continueToCheckout}
           >
             Tiếp tục — bắp nước &amp; thanh toán
