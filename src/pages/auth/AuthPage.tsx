@@ -450,22 +450,14 @@ function ForgotForm({ onDone }: { onDone: () => void }) {
         if (step === 0) {
           const trimmedEmail = email.trim();
           if (!trimmedEmail) return;
-          // Chuyển ngay sang bước nhập OTP để người dùng không phải chờ SMTP gửi email
-          setError(null);
-          setStep(1);
-          setOtp('');
-          cooldown.start();
-          toast.show('Đang gửi mã OTP đến email của bạn...');
-          void authApi
-            .sendOtp(trimmedEmail)
-            .then(() => {
-              toast.success('Đã gửi mã OTP tới email của bạn. Vui lòng kiểm tra hộp thư.');
-            })
-            .catch((caught) => {
-              const err = describeError(caught);
-              setError(err);
-              toast.error(err);
-            });
+          // Chỉ sang bước OTP khi backend nhận email: email chưa đăng ký trả 404 và không có mã nào được gửi.
+          void run(async () => {
+            await authApi.sendOtp(trimmedEmail);
+            setOtp('');
+            setStep(1);
+            cooldown.start();
+            toast.success('Đã gửi mã OTP tới email của bạn. Vui lòng kiểm tra hộp thư.');
+          });
         } else if (step === 1) {
           void run(async () => {
             const result = await authApi.fpVerifyOtp(email.trim(), otp);
@@ -510,12 +502,13 @@ function ForgotForm({ onDone }: { onDone: () => void }) {
             <Input
               type="email"
               required
+              disabled={busy}
               value={email}
               onChange={(event) => setEmail(event.target.value)}
               placeholder="you@example.com"
             />
           </Field>
-          <Button type="submit" size="md" block style={{ height: 54 }}>
+          <Button type="submit" size="md" block style={{ height: 54 }} loading={busy}>
             Gửi mã OTP
           </Button>
         </>
@@ -525,7 +518,7 @@ function ForgotForm({ onDone }: { onDone: () => void }) {
         <>
           <h1 className="auth__title">Nhập mã OTP</h1>
           <p style={{ fontSize: 13.5, color: 'var(--ink-4)', margin: '-6px 0 10px' }}>
-            Mã OTP 6 số đang được gửi tới: <strong style={{ color: 'var(--ink)' }}>{email}</strong>{' '}
+            Mã OTP 6 số đã được gửi tới: <strong style={{ color: 'var(--ink)' }}>{email}</strong>{' '}
             <button
               type="button"
               onClick={() => {

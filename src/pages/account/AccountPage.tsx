@@ -22,12 +22,6 @@ import './account.css';
 
 type Tab = 'overview' | 'vouchers' | 'password';
 
-/** Spend thresholds the design's progress bar implies for the next tier. */
-const RANK_TARGET: Record<string, { next: string; target: number }> = {
-  SILVER: { next: 'GOLD', target: 5_000_000 },
-  GOLD: { next: 'DIAMOND', target: 10_000_000 },
-};
-
 export default function AccountPage() {
   const { user, setUser, logout } = useAuth();
   const navigate = useNavigate();
@@ -70,8 +64,10 @@ export default function AccountPage() {
   const invoices = profile.data?.recentInvoices ?? [];
   const rank = (me?.rankLevel ?? 'SILVER') as string;
   const spent = Number(me?.totalPaid ?? 0);
-  const target = RANK_TARGET[rank];
-  const progress = target ? Math.min(100, Math.round((spent / target.target) * 100)) : 100;
+  // The backend owns the tier thresholds; both fields are null at the top tier.
+  const nextRank = me?.nextRankLevel ?? null;
+  const nextRankAt = Number(me?.nextRankMinTotalPaid ?? 0);
+  const progress = nextRank && nextRankAt > 0 ? Math.min(100, Math.round((spent / nextRankAt) * 100)) : 100;
 
   return (
     <div className="account-layout">
@@ -158,8 +154,8 @@ export default function AccountPage() {
                   <div className="row-between" style={{ fontSize: 13, fontWeight: 600 }}>
                     <span>Đã chi {vnd(spent)}</span>
                     <span>
-                      {target
-                        ? `Còn ${vnd(Math.max(0, target.target - spent))} lên ${target.next}`
+                      {nextRank
+                        ? `Còn ${vnd(Math.max(0, nextRankAt - spent))} lên ${nextRank}`
                         : 'Hạng cao nhất'}
                     </span>
                   </div>

@@ -195,7 +195,7 @@ export default function CheckoutPage() {
   if (!Number.isFinite(showtimeId)) {
     return (
       <div className="screen">
-        <SiteHeader center={<Stepper current={2} />} showCity={false} />
+        <SiteHeader center={<Stepper current={2} />} />
         <ErrorState error={new Error('Mã suất chiếu không hợp lệ.')} />
       </div>
     );
@@ -204,7 +204,7 @@ export default function CheckoutPage() {
   if (!draft || draft.seatIds.length === 0) {
     return (
       <div className="screen">
-        <SiteHeader center={<Stepper current={2} />} showCity={false} />
+        <SiteHeader center={<Stepper current={2} />} />
         <EmptyState
           title="Chưa chọn ghế"
           description="Phiên chọn ghế đã hết hoặc bạn mở trang này trực tiếp. Hãy chọn ghế lại."
@@ -220,7 +220,7 @@ export default function CheckoutPage() {
 
   return (
     <div className="screen" style={{ display: 'flex', flexDirection: 'column' }}>
-      <SiteHeader center={<Stepper current={2} />} showCity={false} />
+      <SiteHeader center={<Stepper current={2} />} />
 
       <div className="checkout-layout">
         <div className="stack" style={{ gap: 28, minWidth: 0 }}>

@@ -127,7 +127,7 @@ export default function SeatsPage() {
   if (!Number.isFinite(showtimeId)) {
     return (
       <div className="screen">
-        <SiteHeader center={<Stepper current={1} />} showCity={false} />
+        <SiteHeader center={<Stepper current={1} />} />
         <ErrorState error={new Error('Mã suất chiếu không hợp lệ.')} />
       </div>
     );
@@ -137,7 +137,7 @@ export default function SeatsPage() {
 
   return (
     <div className="screen" style={{ display: 'flex', flexDirection: 'column' }}>
-      <SiteHeader center={<Stepper current={1} />} showCity={false} />
+      <SiteHeader center={<Stepper current={1} />} />
 
       <div className="seats-layout">
         <div className="seats-stage">

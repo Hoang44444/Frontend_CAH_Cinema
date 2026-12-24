@@ -199,7 +199,7 @@ function heroFor(
 
 export default function PaymentResultPage() {
   const { bookingId: param } = useParams();
-  const [search] = useSearchParams();
+  const [search, setSearch] = useSearchParams();
   const navigate = useNavigate();
   const toast = useToast();
   const queryClient = useQueryClient();
@@ -209,7 +209,7 @@ export default function PaymentResultPage() {
   const [copied, setCopied] = useState(false);
 
   // Extract booking id from candidate params
-  const bookingId = useMemo(
+  const urlBookingId = useMemo(
     () =>
       extractBookingId([
         param,
@@ -217,11 +217,24 @@ export default function PaymentResultPage() {
         search.get('orderId'),
         search.get('vnp_TxnRef'),
         search.get('id'),
-      ]) ??
-      pendingPaymentStore.get() ??
-      Number.NaN,
+      ]),
     [param, search],
   );
+  const bookingId = useMemo(() => urlBookingId ?? pendingPaymentStore.get() ?? Number.NaN, [urlBookingId]);
+
+  // Stripe's return URL carries no booking id and the marker is cleared once the
+  // booking settles, so keep the id in the URL for reload / back / forward.
+  useEffect(() => {
+    if (urlBookingId !== null || !Number.isFinite(bookingId)) return;
+    setSearch(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.set('bookingId', String(bookingId));
+        return next;
+      },
+      { replace: true },
+    );
+  }, [urlBookingId, bookingId, setSearch]);
 
   // Cached metadata saved in localStorage right before checkout redirect
   const pendingInfo = useMemo(() => pendingPaymentStore.getInfo(), []);
@@ -394,7 +407,7 @@ export default function PaymentResultPage() {
   if (!Number.isFinite(bookingId)) {
     return (
       <div className="screen">
-        <SiteHeader center={<Stepper current={3} />} showCity={false} />
+        <SiteHeader center={<Stepper current={3} />} />
         <EmptyState
           title="Không tìm thấy mã đơn hàng"
           description="Đường dẫn không chứa thông tin mã đặt vé. Bạn có thể mở mục “Vé của tôi” để xem các giao dịch gần đây."
@@ -416,7 +429,7 @@ export default function PaymentResultPage() {
 
   return (
     <div className="screen" style={{ display: 'flex', flexDirection: 'column' }}>
-      <SiteHeader center={<Stepper current={3} />} showCity={false} />
+      <SiteHeader center={<Stepper current={3} />} />
 
       <main className="result">
         <div className="result-layout">

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { QRCodeSVG } from 'qrcode.react';
 import { bookingApi, userApi } from '@/api/endpoints';
 import type { CancellationQuoteDTO, FullInvoiceDTO } from '@/api/types';
@@ -19,6 +19,9 @@ import { isOnlineMethod, requestPayUrl } from '@/lib/payment';
 import { pendingPaymentStore } from '@/store/pendingPayment';
 import { useToast } from '@/store/toast';
 import './account.css';
+
+const BOOKINGS_KEY = ['my-bookings'];
+const PAGE_SIZE = 10;
 
 type Filter = 'all' | 'upcoming' | 'watched' | 'cancelled';
 
@@ -52,6 +55,21 @@ function matchesFilter(invoice: FullInvoiceDTO, filter: Filter): boolean {
   }
 }
 
+/** Only SUCCEEDED means the money is back; every other status is still in progress. */
+function refundLabel(status: string): string {
+  return status === 'SUCCEEDED' ? 'Đã hoàn' : 'Đang xử lý';
+}
+
+/** One-line explanation under the ticket facts. */
+function statusNote(invoice: FullInvoiceDTO, canResumePayment: boolean): string {
+  if (invoice.bookingStatus === 'PAID') return 'Bạn có thể xem số tiền được hoàn trước khi xác nhận hủy vé.';
+  if (canResumePayment) return 'Hoàn tất thanh toán trong 15 phút kể từ lúc đặt để giữ ghế.';
+  if (invoice.refundStatus === 'SUCCEEDED') return 'Tiền đã được hoàn về phương thức thanh toán gốc.';
+  if (invoice.refundStatus) return 'Yêu cầu hoàn tiền đang được xử lý. Tiền sẽ về phương thức thanh toán gốc.';
+  if (invoice.bookingStatus === 'CANCELLED') return 'Booking đã hủy, không có khoản tiền nào phải hoàn.';
+  return `Trạng thái hiện tại: ${invoice.bookingStatus}.`;
+}
+
 function seatLabels(invoice: FullInvoiceDTO): string {
   const seats = invoice.seats ?? [];
   if (seats.length === 0) return '—';
@@ -72,10 +90,29 @@ export default function MyTicketsPage() {
   const [refundOpen, setRefundOpen] = useState(false);
   const [quote, setQuote] = useState<CancellationQuoteDTO | null>(null);
 
-  const profile = useQuery({ queryKey: ['profile'], queryFn: userApi.me });
+  const bookings = useInfiniteQuery({
+    queryKey: BOOKINGS_KEY,
+    queryFn: ({ pageParam }) => userApi.bookings({ page: pageParam, size: PAGE_SIZE }),
+    initialPageParam: 0,
+    getNextPageParam: (last) => (last.last ? undefined : last.number + 1),
+    // A booking made or paid a moment ago has to be here.
+    refetchOnMount: 'always',
+  });
 
-  const invoices = useMemo(() => profile.data?.recentInvoices ?? [], [profile.data]);
+  // A booking made between two page loads shifts the pages, so the same row can arrive twice.
+  const invoices = useMemo(() => {
+    const all = bookings.data?.pages.flatMap((page) => page.content) ?? [];
+    return [...new Map(all.map((invoice) => [invoice.bookingId, invoice])).values()];
+  }, [bookings.data]);
   const visible = invoices.filter((invoice) => matchesFilter(invoice, filter));
+
+  // Filtering happens here, not on the server: keep loading until the filter
+  // matches something or every page has been checked.
+  const { hasNextPage, isFetching, isFetchNextPageError, fetchNextPage } = bookings;
+  const searching = visible.length === 0 && hasNextPage && !isFetchNextPageError;
+  useEffect(() => {
+    if (searching && !isFetching) void fetchNextPage();
+  }, [searching, isFetching, fetchNextPage]);
 
   // Keep a selection in sync with whatever is currently visible.
   useEffect(() => {
@@ -120,6 +157,7 @@ export default function MyTicketsPage() {
           ? `Đã hủy booking. Yêu cầu hoàn tiền #${result.refundId} đang chờ xử lý.`
           : 'Đã hủy booking. Không có khoản nào cần hoàn.',
       );
+      void queryClient.invalidateQueries({ queryKey: BOOKINGS_KEY });
       void queryClient.invalidateQueries({ queryKey: ['profile'] });
     },
     onError: (error) => toast.error(error),
@@ -148,12 +186,15 @@ export default function MyTicketsPage() {
     },
     onError: (error) => {
       toast.error(error);
-      void queryClient.invalidateQueries({ queryKey: ['profile'] });
+      void queryClient.invalidateQueries({ queryKey: BOOKINGS_KEY });
     },
   });
 
-  if (profile.isLoading) return <Loading label="Đang tải vé của bạn…" />;
-  if (profile.isError) return <ErrorState error={profile.error} onRetry={() => void profile.refetch()} />;
+  if (bookings.isLoading) return <Loading label="Đang tải vé của bạn…" />;
+  // A failed "load more" must not wipe the bookings already on screen.
+  if (bookings.isError && !bookings.data) {
+    return <ErrorState error={bookings.error} onRetry={() => void bookings.refetch()} />;
+  }
 
   return (
     <div className="tickets-layout">
@@ -171,13 +212,17 @@ export default function MyTicketsPage() {
           ))}
         </div>
 
-        {invoices.length === 0 ? (
+        {searching ? (
+          <Loading label="Đang tìm trong các booking cũ hơn…" inline />
+        ) : invoices.length === 0 ? (
           <EmptyState
             title="Chưa có booking nào"
             description="Thông tin vé sẽ xuất hiện tại đây sau khi bạn đặt vé."
           />
         ) : visible.length === 0 ? (
-          <EmptyState title="Không có booking phù hợp" description="Thử chọn bộ lọc khác." />
+          !isFetchNextPageError && (
+            <EmptyState title="Không có booking phù hợp" description="Thử chọn bộ lọc khác." />
+          )
         ) : (
           visible.map((invoice) => (
             <button
@@ -214,6 +259,22 @@ export default function MyTicketsPage() {
           ))
         )}
 
+        {isFetchNextPageError && (
+          <span role="alert" style={{ fontSize: 13, color: 'var(--danger-ink)', textAlign: 'center' }}>
+            Không tải thêm được booking. Vui lòng thử lại.
+          </span>
+        )}
+        {hasNextPage && !searching && (
+          <Button
+            variant="outline"
+            size="xs"
+            style={{ alignSelf: 'center' }}
+            loading={bookings.isFetchingNextPage}
+            onClick={() => void fetchNextPage()}
+          >
+            Tải thêm
+          </Button>
+        )}
       </div>
 
       {/* ---- Ticket detail ---- */}
@@ -271,15 +332,19 @@ export default function MyTicketsPage() {
                   {selected.voucherCode ? ` · ${selected.voucherCode}` : ''}
                 </span>
               </div>
+              {selected.refundStatus && (
+                <div className="ticket__fact ticket__fact--wide">
+                  <span className="ticket__k">Hoàn tiền</span>
+                  <span className="ticket__v" style={{ fontSize: 15 }}>
+                    {`${vnd(selected.refundAmount)} · ${refundLabel(selected.refundStatus)}`}
+                  </span>
+                </div>
+              )}
             </div>
 
             <div className="row-between" style={{ paddingTop: 16, borderTop: '1px solid var(--line)', gap: 12 }}>
               <span style={{ fontSize: 13, color: 'var(--ink-4)', textWrap: 'pretty' }}>
-                {selected.bookingStatus === 'PAID'
-                  ? 'Bạn có thể xem số tiền được hoàn trước khi xác nhận hủy vé.'
-                  : canResumePayment
-                    ? 'Hoàn tất thanh toán trong 15 phút kể từ lúc đặt để giữ ghế.'
-                    : `Trạng thái hiện tại: ${selected.bookingStatus}.`}
+                {statusNote(selected, canResumePayment)}
               </span>
               {canResumePayment && (
                 <Button size="xs" loading={resumePayment.isPending} onClick={() => resumePayment.mutate(selected)}>

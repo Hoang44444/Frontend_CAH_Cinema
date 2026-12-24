@@ -72,13 +72,11 @@ function AccountControl() {
 export function SiteHeader({
   center,
   showSearch,
-  showCity = true,
   band = CHRISTMAS,
 }: {
   /** Replaces the nav links, e.g. with the booking stepper. */
   center?: ReactNode;
   showSearch?: boolean;
-  showCity?: boolean;
   /** Dải Giáng sinh dưới header; tắt ở trang đã có hero trang trí riêng. */
   band?: boolean;
 }) {
@@ -118,14 +116,13 @@ export function SiteHeader({
             <form onSubmit={onSearch}>
               <input
                 className="header-search"
-                placeholder="Tìm phim, rạp…"
+                placeholder="Tìm phim…"
                 value={term}
                 onChange={(event) => setTerm(event.target.value)}
                 aria-label="Tìm phim"
               />
             </form>
           )}
-          {showCity && <span className="header-chip">TP. Hồ Chí Minh ▾</span>}
           <AccountControl />
         </div>
       </header>
