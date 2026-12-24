@@ -78,7 +78,7 @@
   transition: height 0.2s ease;
 }
 
-.chart__bar--tickets {
+.chart__bar--top {
   background: var(--seat-couple);
 }
 
