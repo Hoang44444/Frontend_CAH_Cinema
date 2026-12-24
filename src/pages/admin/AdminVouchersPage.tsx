@@ -46,10 +46,10 @@ const EMPTY: VoucherForm = {
 /** Turns a voucher's state into the status chip the design shows. */
 function statusOf(voucher: VoucherResponseDTO): { label: string; bg: string; fg: string } {
   const now = Date.now();
-  if (voucher.isDeleted) return { label: 'ĐÃ XÓA', bg: 'var(--surface-disabled)', fg: 'var(--ink-5)' };
+  if (voucher.isDeleted) return { label: 'ĐÃ XÓA', bg: 'var(--surface-disabled)', fg: 'var(--ink-3)' };
   if (voucher.usedCount >= voucher.quantity) return { label: 'HẾT LƯỢT', bg: 'var(--danger)', fg: '#fff' };
   if (new Date(voucher.expiredAt).getTime() <= now)
-    return { label: 'HẾT HẠN', bg: 'var(--surface-disabled)', fg: 'var(--ink-5)' };
+    return { label: 'HẾT HẠN', bg: 'var(--surface-disabled)', fg: 'var(--ink-3)' };
   if (!voucher.isActive) return { label: 'TẠM TẮT', bg: 'var(--line-strong)', fg: 'var(--ink-3)' };
   if (new Date(voucher.startAt).getTime() > now)
     return { label: 'CHƯA MỞ', bg: 'var(--info)', fg: 'var(--info-deep)' };
@@ -82,7 +82,7 @@ export default function AdminVouchersPage() {
         type: form.type,
         value: Number(form.value),
         maxDiscount: form.maxDiscount ? Number(form.maxDiscount) : null,
-        minOrderValue: form.minOrderValue ? Number(form.minOrderValue) : null,
+        minOrderValue: Number(form.minOrderValue) || 0,
         quantity: Number(form.quantity),
         startAt: toLocalDateTime(form.startAt),
         expiredAt: toLocalDateTime(form.expiredAt),
@@ -111,7 +111,8 @@ export default function AdminVouchersPage() {
         type: voucher.type,
         value: voucher.value,
         maxDiscount: voucher.maxDiscount,
-        minOrderValue: voucher.minOrderValue,
+        // The update endpoint rejects null; no minimum is 0.
+        minOrderValue: voucher.minOrderValue ?? 0,
         quantity: voucher.quantity,
         startAt: voucher.startAt,
         expiredAt: voucher.expiredAt,
@@ -137,7 +138,7 @@ export default function AdminVouchersPage() {
       type: voucher.type,
       value: String(voucher.value),
       maxDiscount: voucher.maxDiscount ? String(voucher.maxDiscount) : '',
-      minOrderValue: voucher.minOrderValue ? String(voucher.minOrderValue) : '',
+      minOrderValue: String(voucher.minOrderValue ?? 0),
       quantity: String(voucher.quantity),
       startAt: voucher.startAt.slice(0, 16),
       expiredAt: voucher.expiredAt.slice(0, 16),
@@ -200,7 +201,7 @@ export default function AdminVouchersPage() {
                 <div className="table__row" style={{ gridTemplateColumns: GRID }} key={voucher.voucherId}>
                   <button
                     type="button"
-                    className="mono"
+                    className="mono hit-24"
                     style={{ fontWeight: 700, fontSize: 14, textAlign: 'left' }}
                     onClick={() => openEdit(voucher)}
                   >
@@ -257,6 +258,7 @@ export default function AdminVouchersPage() {
                     />
                     <button
                       type="button"
+                      className="hit-24"
                       aria-label={`Xóa ${voucher.code}`}
                       style={{ color: 'var(--danger-ink)', fontSize: 16 }}
                       onClick={() => {
@@ -303,7 +305,7 @@ export default function AdminVouchersPage() {
       </div>
 
       {/* ---- Create / edit ---- */}
-      <Modal open={modal !== null} onClose={() => setModal(null)} width={520}>
+      <Modal open={modal !== null} onClose={() => setModal(null)} width={520} labelledBy="voucher-modal-title">
         <form
           className="stack"
           style={{ gap: 14 }}
@@ -312,7 +314,7 @@ export default function AdminVouchersPage() {
             if (canSave) save.mutate();
           }}
         >
-          <span className="display" style={{ fontSize: 34 }}>
+          <span className="display" id="voucher-modal-title" style={{ fontSize: 34 }}>
             {modal === 'create' ? 'Tạo voucher' : 'Sửa voucher'}
           </span>
 

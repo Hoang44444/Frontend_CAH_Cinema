@@ -21,6 +21,10 @@ import './admin.css';
 
 const CATEGORIES: Array<'Tất cả' | FoodCategory> = ['Tất cả', 'Combo', 'Food', 'Drink'];
 
+const CATEGORY_LABEL: Record<string, string> = { Combo: 'Combo', Food: 'Đồ ăn', Drink: 'Thức uống' };
+
+const categoryLabel = (category: string) => (category === 'Tất cả' ? category : (CATEGORY_LABEL[category] ?? 'Khác'));
+
 interface FoodForm {
   name: string;
   description: string;
@@ -136,7 +140,7 @@ export default function AdminFoodsPage() {
         <div style={{ display: 'flex', gap: 6 }}>
           {CATEGORIES.map((value) => (
             <Pill key={value} active={tab === value} onClick={() => setTab(value)}>
-              {value}
+              {categoryLabel(value)}
             </Pill>
           ))}
         </div>
@@ -152,17 +156,18 @@ export default function AdminFoodsPage() {
             {visible.map((food) => {
               const available = food.available ?? true;
               return (
-                <div className="food-admin" key={food.foodId} style={{ opacity: available ? 1 : 0.55 }}>
+                <div className={available ? 'food-admin' : 'food-admin food-admin--off'} key={food.foodId}>
                   {food.imageUrl ? (
                     <img className="food-admin__img" src={food.imageUrl} alt="" loading="lazy" />
                   ) : (
                     <div className="food-admin__img">
-                      <span className="food-admin__cat">{food.category}</span>
+                      <span className="food-admin__cat">{categoryLabel(food.category)}</span>
                     </div>
                   )}
                   <div className="food-admin__body">
                     <button
                       type="button"
+                      className="hit-24"
                       style={{ fontWeight: 700, fontSize: 14, textAlign: 'left' }}
                       onClick={() => openEdit(food)}
                     >
@@ -186,6 +191,7 @@ export default function AdminFoodsPage() {
                         />
                         <button
                           type="button"
+                          className="hit-24"
                           aria-label={`Xóa ${food.name}`}
                           style={{ color: 'var(--danger-ink)', fontSize: 16 }}
                           onClick={() => {
@@ -204,12 +210,12 @@ export default function AdminFoodsPage() {
         )}
 
         <span className="note">
-          Tắt công tắc để ẩn món khỏi <span className="mono">GET /api/v1/foods</span> (danh sách khách hàng thấy).
+          Tắt công tắc để ẩn món khỏi danh sách khách hàng thấy.
         </span>
       </div>
 
       {/* ---- Create / edit ---- */}
-      <Modal open={modal !== null} onClose={() => setModal(null)} width={500}>
+      <Modal open={modal !== null} onClose={() => setModal(null)} width={500} labelledBy="food-modal-title">
         <form
           className="stack"
           style={{ gap: 14 }}
@@ -218,7 +224,7 @@ export default function AdminFoodsPage() {
             if (canSave) save.mutate();
           }}
         >
-          <span className="display" style={{ fontSize: 34 }}>
+          <span className="display" id="food-modal-title" style={{ fontSize: 34 }}>
             {modal === 'create' ? 'Thêm món' : 'Sửa món'}
           </span>
 
@@ -256,9 +262,9 @@ export default function AdminFoodsPage() {
                 value={form.category}
                 onChange={(event) => setForm({ ...form, category: event.target.value as FoodCategory })}
               >
-                <option value="Combo">Combo</option>
-                <option value="Food">Food</option>
-                <option value="Drink">Drink</option>
+                <option value="Combo">{categoryLabel('Combo')}</option>
+                <option value="Food">{categoryLabel('Food')}</option>
+                <option value="Drink">{categoryLabel('Drink')}</option>
               </select>
             </Field>
           </div>

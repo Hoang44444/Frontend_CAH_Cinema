@@ -35,6 +35,15 @@ const RATING_COLOR: Record<string, string> = {
  */
 const GRID = '44px 2fr 110px 80px 120px';
 
+/** Backend không cho tạo suất chiếu cho phim ngắn hơn mức này. */
+const MIN_DURATION = 15;
+
+function checkDuration(value: string): string | undefined {
+  if (!/^\d+$/.test(value) || Number(value) === 0) return 'Nhập thời lượng là số nguyên dương (phút).';
+  if (Number(value) < MIN_DURATION) return `Thời lượng tối thiểu ${MIN_DURATION} phút.`;
+  return undefined;
+}
+
 interface FormState {
   title: string;
   description: string;
@@ -91,6 +100,8 @@ export default function AdminMoviesPage() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [trailerError, setTrailerError] = useState<string | null>(null);
+  /** Chỉ báo lỗi thời lượng sau lần bấm lưu đầu tiên. */
+  const [submitted, setSubmitted] = useState(false);
 
   const genres = useQuery({ queryKey: ['genres'], queryFn: movieApi.genres });
   const movies = useQuery({
@@ -111,9 +122,18 @@ export default function AdminMoviesPage() {
     enabled: editingId !== null,
   });
 
+  /** Gọi mỗi khi nội dung form bị thay, để lỗi của phim trước không ở lại. */
+  function clearErrors() {
+    setTrailerError(null);
+    setSubmitted(false);
+  }
+
   // Load the selected movie into the editor once its detail arrives.
   useEffect(() => {
-    if (detail.data && detail.data.movieId === editingId) setForm(toForm(detail.data));
+    if (detail.data && detail.data.movieId === editingId) {
+      setForm(toForm(detail.data));
+      clearErrors();
+    }
   }, [detail.data, editingId]);
 
   // Select the first row so the editor is never empty on arrival.
@@ -156,6 +176,7 @@ export default function AdminMoviesPage() {
       toast.success('Đã xóa phim.');
       setEditingId(null);
       setForm(EMPTY_FORM);
+      clearErrors();
       void queryClient.invalidateQueries({ queryKey: ['admin', 'movies'] });
       void queryClient.invalidateQueries({ queryKey: ['movies'] });
     },
@@ -165,6 +186,7 @@ export default function AdminMoviesPage() {
   function startCreate() {
     setEditingId(null);
     setForm({ ...EMPTY_FORM });
+    clearErrors();
   }
 
   function validateTrailer(value: string) {
@@ -182,6 +204,7 @@ export default function AdminMoviesPage() {
 
   const rows: MovieSummaryDTO[] = movies.data?.content ?? [];
   const canSave = form.title.trim().length > 0 && form.genreIdList.length > 0 && !trailerError;
+  const durationError = submitted ? checkDuration(form.duration) : undefined;
 
   return (
     <>
@@ -335,9 +358,9 @@ export default function AdminMoviesPage() {
         </div>
 
         {/* ---- Editor ---- */}
-        <aside className="admin-split__aside">
+        <aside className="admin-split__aside" aria-labelledby="movie-editor-title">
           <div className="row-between">
-            <span style={{ fontWeight: 700, fontSize: 16 }}>
+            <span id="movie-editor-title" style={{ fontWeight: 700, fontSize: 16 }}>
               {editingId === null ? 'Thêm phim' : 'Sửa phim'}
             </span>
             {editingId !== null && (
@@ -351,9 +374,14 @@ export default function AdminMoviesPage() {
             <form
               className="stack"
               style={{ gap: 14, flex: 1 }}
+              // Để lỗi hiện tại ô bằng tiếng Việt, không phải bong bóng của trình duyệt.
+              noValidate
               onSubmit={(event) => {
                 event.preventDefault();
-                if (canSave) save.mutate();
+                setSubmitted(true);
+                // Đưa con trỏ về ô sai để trình đọc màn hình đọc được câu lỗi.
+                if (checkDuration(form.duration)) document.getElementById('movie-duration')?.focus();
+                else if (canSave) save.mutate();
               }}
             >
               <Field label="Tên phim *">
@@ -366,12 +394,14 @@ export default function AdminMoviesPage() {
               </Field>
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                <Field label="Thời lượng (phút) *" hint="Tối thiểu 15.">
+                <Field label="Thời lượng (phút) *" hint={`Tối thiểu ${MIN_DURATION}.`} error={durationError}>
                   <Input
                     small
+                    id="movie-duration"
                     type="number"
-                    min={15}
+                    min={MIN_DURATION}
                     value={form.duration}
+                    aria-invalid={durationError ? 'true' : undefined}
                     onChange={(event) => setForm({ ...form, duration: event.target.value })}
                   />
                 </Field>
@@ -393,6 +423,7 @@ export default function AdminMoviesPage() {
                       <button
                         type="button"
                         key={rating}
+                        aria-pressed={active}
                         onClick={() => setForm({ ...form, ageRating: rating })}
                         style={{
                           height: 36,
@@ -404,7 +435,7 @@ export default function AdminMoviesPage() {
                           fontWeight: 700,
                           border: `1.5px solid ${active ? RATING_COLOR[rating] : 'var(--line-strong)'}`,
                           background: active ? RATING_COLOR[rating] : 'transparent',
-                          color: active ? '#fff' : 'var(--ink-3)',
+                          color: active ? 'var(--accent-ink)' : 'var(--ink-3)',
                         }}
                       >
                         {rating}
@@ -441,6 +472,7 @@ export default function AdminMoviesPage() {
                       <button
                         type="button"
                         key={genre.genreId}
+                        aria-pressed={on}
                         onClick={() =>
                           setForm({
                             ...form,

@@ -6,6 +6,14 @@ import { dowDate, hhmm } from '@/lib/format';
 import { Logo } from './SiteLayout';
 import './layout.css';
 
+const ROLE_LABEL: Record<string, string> = {
+  ROLE_ADMIN: 'Quản trị viên',
+  ROLE_STAFF: 'Nhân viên',
+  ROLE_USER: 'Khách hàng',
+};
+
+const roleLabel = (role?: string | null) => ROLE_LABEL[role ?? ''] ?? 'vai trò không rõ';
+
 /**
  * Blocks a subtree unless the signed-in account has the role the backend
  * requires (/api/v1/admin/** needs ROLE_ADMIN, /api/v1/staff/** needs
@@ -19,11 +27,11 @@ export function RequireRole({ role, children }: { role: 'user' | 'staff' | 'admi
 
   if (!isAuthenticated) {
     return (
-      <div className="guard">
+      <main className="guard">
         <div className="guard__box">
-          <span className="display" style={{ fontSize: 44 }}>
+          <h1 className="display" style={{ fontSize: 44 }}>
             Cần đăng nhập
-          </span>
+          </h1>
           <p style={{ color: 'var(--ink-4)' }}>Đăng nhập để tiếp tục tới {location.pathname}.</p>
           <Link
             to={`/auth?redirect=${encodeURIComponent(location.pathname + location.search)}`}
@@ -33,7 +41,7 @@ export function RequireRole({ role, children }: { role: 'user' | 'staff' | 'admi
             Đăng nhập
           </Link>
         </div>
-      </div>
+      </main>
     );
   }
 
@@ -41,20 +49,20 @@ export function RequireRole({ role, children }: { role: 'user' | 'staff' | 'admi
 
   if (!allowed) {
     return (
-      <div className="guard">
+      <main className="guard">
         <div className="guard__box">
-          <span className="display" style={{ fontSize: 44 }}>
+          <h1 className="display" style={{ fontSize: 44 }}>
             Không có quyền
-          </span>
+          </h1>
           <p style={{ color: 'var(--ink-4)', textWrap: 'pretty' }}>
-            Khu vực này yêu cầu quyền {role === 'admin' ? 'ROLE_ADMIN' : 'ROLE_STAFF hoặc ROLE_ADMIN'}. Tài
-            khoản hiện tại có quyền <span className="mono">{user?.role ?? '—'}</span>.
+            Khu vực này chỉ dành cho {role === 'admin' ? 'quản trị viên' : 'nhân viên và quản trị viên'}. Tài khoản
+            hiện tại là {roleLabel(user?.role)}.
           </p>
           <Link to="/" className="btn btn--outline btn--sm">
             Về trang chủ
           </Link>
         </div>
-      </div>
+      </main>
     );
   }
 
@@ -86,7 +94,7 @@ export function AdminShell() {
 
   return (
     <div className="admin-shell">
-      <aside className="admin-side">
+      <aside className="admin-side" aria-label="Menu quản trị">
         <div className="admin-side__brand">
           <Logo small to="/admin" />
           <span className="admin-side__kicker">QUẢN TRỊ</span>
@@ -109,16 +117,16 @@ export function AdminShell() {
           ← Về trang khách
         </Link>
         <div className="admin-side__user">
-          <Avatar name={user?.name} size={32} color="var(--accent-ink)" />
+          <Avatar name={user?.name} size={32} />
           <div className="stack">
             <span style={{ fontSize: 13, fontWeight: 600 }}>{user?.name}</span>
-            <span style={{ fontSize: 11, color: 'var(--ink-5)' }}>{user?.role}</span>
+            <span style={{ fontSize: 11, color: 'var(--ink-5)' }}>{roleLabel(user?.role)}</span>
           </div>
           <button
             type="button"
             onClick={() => void logout()}
             title="Đăng xuất"
-            style={{ marginLeft: 'auto', color: 'var(--danger-ink)', fontSize: 12, fontWeight: 600 }}
+            style={{ marginLeft: 'auto', minHeight: 24, color: 'var(--danger-ink)', fontSize: 12, fontWeight: 600 }}
           >
             Thoát
           </button>
@@ -155,7 +163,7 @@ export function StaffShell() {
 
   return (
     <div className="staff-shell">
-      <div className="staff-topbar">
+      <header className="staff-topbar">
         <div className="staff-topbar__left">
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
             <Logo small to="/staff" />
@@ -183,8 +191,10 @@ export function StaffShell() {
             Đăng xuất
           </Button>
         </div>
-      </div>
-      <Outlet />
+      </header>
+      <main className="staff-main">
+        <Outlet />
+      </main>
     </div>
   );
 }

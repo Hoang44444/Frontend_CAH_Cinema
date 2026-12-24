@@ -34,6 +34,10 @@
   line-height: 1;
 }
 
+.kpi--hero .kpi__label {
+  opacity: 1;
+}
+
 .kpi--hero .kpi__value {
   font-size: 48px;
 }
@@ -48,32 +52,34 @@
   color: #fff;
 }
 
-/* Daily revenue bars */
+/* Daily revenue and ticket bars */
 .chart {
   height: 200px;
   display: flex;
   align-items: flex-end;
-  gap: 6px;
+  /* Khoảng cách co theo số ngày, để 366 ngày vẫn nằm gọn trong thẻ. */
+  gap: min(6px, calc(20% / var(--days)));
   border-bottom: 1px solid var(--line-soft);
 }
 
 .chart__col {
   flex: 1;
   display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
+  align-items: flex-end;
   height: 100%;
-  min-width: 2px;
+  min-width: 0;
 }
 
 .chart__bar {
+  flex: 1;
+  min-width: 0;
   background: var(--accent);
+  border-radius: 3px 3px 0 0;
   transition: height 0.2s ease;
 }
 
 .chart__bar--top {
   background: var(--seat-couple);
-  border-radius: 3px 3px 0 0;
 }
 
 .chart__axis {
@@ -305,7 +311,6 @@
 .timeline__block-time {
   font-size: 10px;
   font-family: var(--font-mono);
-  opacity: 0.8;
 }
 
 /* ---------- 5e Price & holidays ---------- */
@@ -315,18 +320,33 @@
   grid-template-columns: 140px repeat(3, 1fr);
   gap: 8px;
   font-size: 13px;
-  align-items: center;
+}
+
+.price-grid__title {
+  align-self: center;
+  font-weight: 600;
 }
 
 .price-cell {
-  height: 56px;
+  min-height: 84px;
   border-radius: var(--r-md);
   background: var(--surface-muted);
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  padding: 0 14px;
-  gap: 2px;
+  padding: 10px 14px;
+  gap: 4px;
+}
+
+/* Chưa cấu hình: phân biệt bằng viền đứt, không làm mờ chữ. */
+.price-cell--empty {
+  background: transparent;
+  border: 1px dashed var(--line-strong);
+}
+
+.price-cell__label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-4);
 }
 
 .price-cell[data-high='true'] {
@@ -353,6 +373,14 @@
   font-weight: 700;
   font-size: 15px;
   background: var(--surface);
+}
+
+.price-cell__input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.price-cell__error {
+  color: var(--danger-ink);
 }
 
 .mult-grid {
@@ -394,6 +422,17 @@
   overflow: hidden;
   display: flex;
   flex-direction: column;
+}
+
+/* Món đang ẩn: viền đứt và ảnh xám, chữ giữ nguyên độ đậm. */
+.food-admin--off {
+  background: var(--surface-muted);
+  outline: 1px dashed var(--line-strong);
+  outline-offset: -1px;
+}
+
+.food-admin--off .food-admin__img {
+  filter: grayscale(1);
 }
 
 .food-admin__img {
@@ -460,35 +499,12 @@
   justify-content: center;
   font-family: var(--font-mono);
   font-size: 12px;
-  color: #4e6278;
+  color: #4a5d72;
   object-fit: cover;
   width: 100%;
 }
 
-/* ---------- 5i Reconciliation ---------- */
-
-.recon-kpis {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 12px;
-}
-
-.recon-kpi {
-  border-radius: var(--r-lg);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  padding: 16px 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.recon-kpi__v {
-  font-family: var(--font-display);
-  font-weight: 900;
-  font-size: 38px;
-  line-height: 1;
-}
+/* ---------- 5i Reconciliation: dùng .split-2 và .list-row ---------- */
 
 @media (max-width: 1500px) {
   .kpi-grid {
@@ -507,8 +523,7 @@
     border-top: 1px solid var(--line);
   }
 
-  .split-2,
-  .recon-kpis {
+  .split-2 {
     grid-template-columns: minmax(0, 1fr);
   }
 }

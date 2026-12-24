@@ -93,6 +93,58 @@
   text-transform: uppercase;
 }
 
+.counter-stage__hold {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 16px;
+  color: var(--accent);
+}
+
+/* Disables everything inside without adding a box of its own. */
+.counter-lock {
+  display: contents;
+}
+
+.counter-waiting,
+.counter-unpaid {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border-radius: var(--r-md);
+  background: var(--surface-muted);
+  font-size: 13px;
+}
+
+.counter-unpaid {
+  flex-direction: column;
+  align-items: flex-start;
+  border: 1px solid var(--danger);
+}
+
+.counter-qr {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+}
+
+.counter-qr__link {
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.counter-qr__result {
+  font-weight: 600;
+  color: var(--danger);
+}
+
+.counter-qr__result[data-paid='true'] {
+  color: var(--ok);
+}
+
 .counter-total {
   display: flex;
   flex-direction: column;
@@ -177,6 +229,7 @@
   font-size: 16px;
   font-family: var(--font-mono);
   min-width: 0;
+  min-height: 24px;
 }
 
 .scan-input input::placeholder {
@@ -281,6 +334,17 @@
   min-width: 0;
 }
 
+/* Two classes: must win over .staff-two whichever stylesheet loads last. */
+@media (min-width: 1080px) {
+  .staff-two.staff-two--refunds {
+    grid-template-columns: minmax(0, 1fr) 400px;
+  }
+}
+
+.refund-row {
+  grid-template-columns: 110px 1.4fr 1fr 110px 140px;
+}
+
 .refund-steps {
   display: flex;
   flex-direction: column;
@@ -323,8 +387,95 @@
   color: var(--ink);
 }
 
-@media (max-width: 1400px) {
+@media (min-width: 1080px) and (max-width: 1400px) {
   .staff-counter {
     grid-template-columns: 260px minmax(0, 1fr) 340px;
+  }
+}
+
+/* ---------- Narrow screens (the pane stacking is in layout.css) ---------- */
+
+@media (max-width: 1279.98px) {
+  /* A seat map wider than the stage starts at the left edge, so all of it can be scrolled to. */
+  .counter-stage {
+    align-items: safe center;
+  }
+
+  /* Showtime and hold timer stay in view while the map scrolls sideways. */
+  .counter-stage__head {
+    position: sticky;
+    left: 0;
+  }
+
+  /* The inline 520px would otherwise hold the seat map that wide. */
+  .counter-stage .seatmap__screen {
+    width: 100% !important;
+    max-width: 520px;
+  }
+}
+
+@media (max-width: 1079.98px) {
+  /* A long day of showtimes scrolls here instead of pushing the seat map off screen. */
+  .counter-shows__list {
+    max-height: max(40vh, 168px);
+    /* Room for the focus outline, at the top and when a row is scrolled into view. */
+    padding-top: 4px;
+    scroll-padding-block: 6px;
+  }
+
+  /* The table clips its overflow, so the focus outline goes inside the row. */
+  .refund-row:focus-visible {
+    outline-offset: -2px;
+  }
+
+  .counter-stage {
+    padding: 18px 12px;
+  }
+}
+
+@media (max-width: 720px) {
+  .scan-page,
+  .refund-page {
+    padding: 20px 16px;
+  }
+
+  .scan-card__head,
+  .scan-card__facts,
+  .scan-card__food {
+    padding: 16px;
+  }
+
+  .scan-card__facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .refund-page .quote .btn {
+    height: auto;
+    min-height: 46px;
+    padding-block: 8px;
+    white-space: normal;
+  }
+
+  /* Each refund becomes a small card: what and who on the left, amount and status on the right. */
+  .refund-row.table__head {
+    display: none;
+  }
+
+  .refund-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 4px;
+    overflow-wrap: anywhere;
+  }
+
+  .refund-row > :nth-child(-n + 3) {
+    grid-column: 1;
+  }
+
+  .refund-row > :nth-child(4) {
+    grid-area: 1 / 2;
+  }
+
+  .refund-row > :nth-child(5) {
+    grid-area: 2 / 2 / span 2;
   }
 }

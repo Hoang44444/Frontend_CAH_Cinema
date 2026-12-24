@@ -228,6 +228,7 @@ export default function MyTicketsPage() {
             <button
               type="button"
               className="booking-row"
+              data-testid={`booking-${invoice.bookingId}`}
               key={invoice.bookingId}
               data-selected={invoice.bookingId === selectedId}
               onClick={() => setSelectedId(invoice.bookingId)}
@@ -421,13 +422,21 @@ export default function MyTicketsPage() {
               )
             ) : (
               <div className="ticket__qr">
-                <span style={{ fontSize: 12, color: 'var(--ink-5)' }}>Chưa phát hành vé</span>
+                <span style={{ fontSize: 12, color: 'var(--ink-5)' }}>
+                  {selected.bookingStatus === 'CANCELLED' ? 'Vé đã hủy' : 'Chưa phát hành vé'}
+                </span>
               </div>
             )}
-            <span style={{ fontWeight: 700, fontSize: 14 }}>Đưa mã QR hoặc mã soát vé cho nhân viên</span>
-            <span style={{ fontSize: 12, color: 'var(--ink-4)' }}>
-              Xuất trình mã QR hoặc đọc mã soát vé khi vào rạp.
-            </span>
+            {selected.bookingStatus === 'CANCELLED' ? (
+              <span style={{ fontSize: 12, color: 'var(--ink-4)' }}>Vé này đã hủy nên không còn mã QR.</span>
+            ) : (
+              <>
+                <span style={{ fontWeight: 700, fontSize: 14 }}>Đưa mã QR hoặc mã soát vé cho nhân viên</span>
+                <span style={{ fontSize: 12, color: 'var(--ink-4)' }}>
+                  Xuất trình mã QR hoặc đọc mã soát vé khi vào rạp.
+                </span>
+              </>
+            )}
           </div>
         </div>
       ) : (

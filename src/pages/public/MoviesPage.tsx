@@ -45,7 +45,7 @@ export default function MoviesPage() {
           Phim
         </h1>
         <form
-          style={{ display: 'flex', gap: 10, alignItems: 'center' }}
+          style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}
           onSubmit={(event) => {
             event.preventDefault();
             setParam('title', title.trim() || undefined);
@@ -56,7 +56,7 @@ export default function MoviesPage() {
             placeholder="Tìm theo tên phim…"
             value={title}
             onChange={(event) => setTitle(event.target.value)}
-            style={{ width: 260, background: 'var(--surface)' }}
+            style={{ width: 260, maxWidth: '100%', background: 'var(--surface)' }}
             aria-label="Tìm theo tên phim"
           />
           <Button type="submit" variant="dark" size="xs">

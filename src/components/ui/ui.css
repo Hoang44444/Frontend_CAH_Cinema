@@ -161,7 +161,8 @@
 .badge--rating {
   font-size: 11px;
   padding: 3px 7px;
-  color: #fff;
+  /* Chữ tối giữ nguyên màu nhãn mà vẫn đủ tương phản; chữ trắng thì không. */
+  color: var(--accent-ink);
 }
 
 .badge--rank {
@@ -296,7 +297,9 @@
   width: 34px;
   height: 20px;
   border-radius: var(--r-pill);
-  background: var(--line-strong);
+  /* Trạng thái tắt cần 3:1 so với nền và núm trắng. */
+  background: #8f857b;
+  position: relative;
   padding: 2px;
   display: flex;
   justify-content: flex-start;
@@ -307,6 +310,13 @@
 .toggle[data-on='true'] {
   background: var(--ok);
   justify-content: flex-end;
+}
+
+/* Công tắc cao 20px; nới vùng bấm cho đủ 24px. */
+.toggle::after {
+  content: '';
+  position: absolute;
+  inset: -2px 0;
 }
 
 .toggle__knob {
@@ -434,15 +444,35 @@
 
 /* ---------- Toast ---------- */
 
+/* Top centre, under the sticky top bar: primary actions live at the bottom (counter,
+   forms, checkout) and at the right end of the admin top bar. */
 .toast-host {
   position: fixed;
-  right: 24px;
-  bottom: 24px;
+  top: calc(var(--header-h) + 12px);
+  left: 16px;
+  right: 16px;
+  margin: 0 auto;
+  width: fit-content;
+  max-width: 380px;
   display: flex;
   flex-direction: column;
   gap: 10px;
   z-index: 200;
-  max-width: 380px;
+  /* Only the toasts themselves take clicks, never the gaps between them. */
+  pointer-events: none;
+}
+
+/* A dialog's close button sits where the toast would be. Wide screens have room beside
+   the dialog (the widest is 560px), so go there for as long as it is open. */
+@media (min-width: 1100px) {
+  body:has(.modal__scrim) .toast-host {
+    top: auto;
+    bottom: 16px;
+    left: auto;
+    right: 16px;
+    margin: 0;
+    max-width: min(380px, 50vw - 300px);
+  }
 }
 
 .toast {
@@ -457,6 +487,7 @@
   line-height: 1.45;
   box-shadow: var(--shadow-modal);
   animation: toast-in 0.18s ease;
+  pointer-events: auto;
 }
 
 .toast--error {
@@ -469,15 +500,30 @@
 
 .toast__close {
   color: inherit;
-  opacity: 0.7;
   font-size: 16px;
   line-height: 1;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  /* Vùng bấm to hơn chữ mà không làm toast cao thêm. */
+  margin: -4px -6px -4px 0;
+}
+
+/* Viền focus màu thương hiệu chìm trên nền đỏ và xanh của toast. */
+.toast__close:focus-visible {
+  outline-color: #fff;
 }
 
 @keyframes toast-in {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(-8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    animation: none;
   }
 }
 

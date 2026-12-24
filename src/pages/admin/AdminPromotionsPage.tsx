@@ -115,7 +115,12 @@ export default function AdminPromotionsPage() {
     onError: (error) => toast.error(error),
   });
 
-  const canSave = form.title.trim().length > 0 && form.shortDescription.trim().length > 0;
+  // Cả hai đều là yyyy-MM-dd nên so sánh chuỗi là đúng thứ tự ngày.
+  const dateError =
+    form.startDate && form.endDate && form.endDate < form.startDate
+      ? 'Ngày kết thúc không được trước ngày bắt đầu.'
+      : undefined;
+  const canSave = form.title.trim().length > 0 && form.shortDescription.trim().length > 0 && !dateError;
 
   return (
     <>
@@ -207,9 +212,9 @@ export default function AdminPromotionsPage() {
         </div>
 
         {/* ---- Editor ---- */}
-        <aside className="admin-split__aside">
+        <aside className="admin-split__aside" aria-labelledby="promo-editor-title">
           <div className="row-between">
-            <span style={{ fontWeight: 700, fontSize: 16 }}>
+            <span id="promo-editor-title" style={{ fontWeight: 700, fontSize: 16 }}>
               {editingId === null ? 'Bài viết mới' : 'Sửa bài viết'}
             </span>
             {editingId !== null && <span style={{ fontSize: 12, color: 'var(--ink-5)' }}>ID #{editingId}</span>}
@@ -270,11 +275,12 @@ export default function AdminPromotionsPage() {
                     onChange={(event) => setForm({ ...form, startDate: event.target.value })}
                   />
                 </Field>
-                <Field label="Kết thúc">
+                <Field label="Kết thúc" error={dateError}>
                   <Input
                     small
                     type="date"
                     value={form.endDate}
+                    aria-invalid={dateError ? 'true' : undefined}
                     onChange={(event) => setForm({ ...form, endDate: event.target.value })}
                   />
                 </Field>

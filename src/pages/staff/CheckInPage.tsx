@@ -2,8 +2,9 @@ import { useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { staffApi } from '@/api/endpoints';
 import type { CheckInResponseDTO } from '@/api/types';
-import { Button, EmptyState, describeError } from '@/components/ui';
+import { Button, EmptyState } from '@/components/ui';
 import { hhmm, vnd } from '@/lib/format';
+import { describeCheckInFailure, foodStatusLabel } from './checkInText';
 import './staff.css';
 
 interface ScanLog {
@@ -30,6 +31,14 @@ const FAIL_VIEW = {
   fg: '#fff',
 };
 
+/** The ticket was never judged, so it must not read as a bad ticket. */
+const ERROR_VIEW = {
+  title: 'Chưa soát được',
+  glyph: '!',
+  bg: 'var(--ink)',
+  fg: '#fff',
+};
+
 let logId = 1;
 
 /** 4b — ticket check-in. Scanners type into the field and submit with Enter. */
@@ -37,7 +46,7 @@ export default function CheckInPage() {
   const inputRef = useRef<HTMLInputElement>(null);
   const [token, setToken] = useState('');
   const [result, setResult] = useState<CheckInResponseDTO | null>(null);
-  const [failure, setFailure] = useState<string | null>(null);
+  const [failure, setFailure] = useState<ReturnType<typeof describeCheckInFailure> | null>(null);
   const [log, setLog] = useState<ScanLog[]>([]);
 
   const checkIn = useMutation({
@@ -62,19 +71,19 @@ export default function CheckInPage() {
       inputRef.current?.focus();
     },
     onError: (error) => {
-      const message = describeError(error);
+      const outcome = describeCheckInFailure(error);
       setResult(null);
-      setFailure(message);
+      setFailure(outcome);
       setToken('');
       setLog((current) =>
         [
           {
             id: logId++,
             seat: '—',
-            movie: 'Từ chối',
-            note: message,
+            movie: outcome.rejected ? 'Từ chối' : ERROR_VIEW.title,
+            note: outcome.message,
             time: hhmm(new Date()),
-            dot: 'var(--danger)',
+            dot: (outcome.rejected ? FAIL_VIEW : ERROR_VIEW).bg,
           },
           ...current,
         ].slice(0, 12),
@@ -83,7 +92,7 @@ export default function CheckInPage() {
     },
   });
 
-  const view = result ? OK_VIEW : failure ? FAIL_VIEW : null;
+  const view = result ? OK_VIEW : failure ? (failure.rejected ? FAIL_VIEW : ERROR_VIEW) : null;
 
   return (
     <div className="staff-two">
@@ -113,9 +122,6 @@ export default function CheckInPage() {
             aria-label="Mã QR vé"
             autoFocus
           />
-          <span className="mono" style={{ fontSize: 12, color: 'var(--ink-6)' }}>
-            TICKET_QR
-          </span>
           <Button type="submit" size="xs" disabled={!token.trim()} loading={checkIn.isPending}>
             Soát
           </Button>
@@ -124,7 +130,7 @@ export default function CheckInPage() {
         {!view ? (
           <EmptyState
             title="Chờ quét vé"
-            description="Mã QR của vé có purpose TICKET_QR. Giờ soát hợp lệ: từ 30 phút trước giờ chiếu đến khi suất kết thúc."
+            description="Quét mã QR trên vé của khách. Giờ soát hợp lệ: từ 30 phút trước giờ chiếu đến khi suất kết thúc."
           />
         ) : (
           <div className="scan-card">
@@ -133,9 +139,7 @@ export default function CheckInPage() {
               <div className="stack" style={{ gap: 2 }}>
                 <span className="scan-card__title">{view.title}</span>
                 <span style={{ fontSize: 14, fontWeight: 500 }}>
-                  {result
-                    ? `Check-in thành công lúc ${hhmm(new Date())}`
-                    : failure}
+                  {result ? `Soát vé thành công lúc ${hhmm(new Date())}` : failure?.message}
                 </span>
               </div>
             </div>
@@ -192,15 +196,12 @@ export default function CheckInPage() {
                       fontWeight: 700,
                       padding: '10px 14px',
                       borderRadius: 10,
-                      background: result.foodDeliveredNow ? 'var(--accent)' : 'var(--surface-disabled)',
-                      color: result.foodDeliveredNow ? '#fff' : 'var(--ink-4)',
+                      background:
+                        result.foodDeliveredNow && result.foodItems?.length ? 'var(--accent)' : 'var(--surface-disabled)',
+                      color: result.foodDeliveredNow && result.foodItems?.length ? '#fff' : 'var(--ink-3)',
                     }}
                   >
-                    {result.foodItems?.length === 0
-                      ? 'Không áp dụng'
-                      : result.foodDeliveredNow
-                        ? 'Giao ngay — lần quét đầu'
-                        : `Đã giao trước đó (${result.foodFulfillmentStatus})`}
+                    {foodStatusLabel(result)}
                   </span>
                 </div>
               </>
@@ -210,7 +211,7 @@ export default function CheckInPage() {
       </div>
 
       {/* ---- Recent scans (this session) ---- */}
-      <aside className="staff-pane-right">
+      <aside className="staff-pane-right" aria-label="Lượt quét gần đây">
         <span className="kicker" style={{ paddingBottom: 8 }}>
           LƯỢT QUÉT GẦN ĐÂY
         </span>
@@ -237,7 +238,7 @@ export default function CheckInPage() {
           ))
         )}
         <span className="note" style={{ marginTop: 'auto' }}>
-          Lịch sử này chỉ nằm trong phiên làm việc hiện tại — backend chưa có endpoint liệt kê lượt quét.
+          Danh sách chỉ giữ tạm trên màn hình này, tải lại trang là mất.
         </span>
       </aside>
     </div>

@@ -1,6 +1,6 @@
 import type { SeatDTO } from '@/api/types';
-import { SEAT_TYPE_VI, buildSeatMap } from '@/lib/seatmap';
-import type { SeatCell, SeatState } from '@/lib/seatmap';
+import { buildSeatMap, seatTypeLabel } from '@/lib/seatmap';
+import type { SeatCell, SeatState, SeatTypeInfo } from '@/lib/seatmap';
 import { vnd } from '@/lib/format';
 import './seatmap.css';
 
@@ -62,12 +62,13 @@ const LABEL: Record<SeatState, string> = {
 export interface SeatMapProps {
   seats: SeatDTO[] | undefined;
   selectedIds: number[];
-  onToggle: (seat: SeatDTO) => void;
+  /** Receives both seats when a couple is clicked. */
+  onToggle: (seats: SeatDTO[]) => void;
   /** Seat box size in px; the counter screen uses a slightly tighter grid. */
   size?: number;
   gap?: number;
   screenWidth?: number;
-  /** Showtime base price, used for the legend's per-type prices. */
+  /** Showtime price of a normal seat; the legend falls back to it when seats carry no price. */
   basePrice?: number;
   disabled?: boolean;
 }
@@ -105,9 +106,12 @@ export function SeatMap({
 
       <div className="seatmap__rows">
         {model.rows.map((row, rowIndex) => {
-          const half = Math.ceil(row.cells.length / 2);
-          const left = row.cells.slice(0, half);
-          const right = row.cells.slice(half);
+          const half = Math.ceil(row.cells.reduce((sum, cell) => sum + cell.span, 0) / 2);
+          let columns = 0;
+          let split = 0;
+          while (columns < half) columns += row.cells[split++].span;
+          const left = row.cells.slice(0, split);
+          const right = row.cells.slice(split);
           // Mirrors the design's extra breathing room before the middle row.
           const marginTop = rowIndex === 4 ? 22 : 0;
 
@@ -146,7 +150,7 @@ function Seat({
   cell: SeatCell;
   size: number;
   gap: number;
-  onToggle: (seat: SeatDTO) => void;
+  onToggle: (seats: SeatDTO[]) => void;
   disabled?: boolean;
 }) {
   if (cell.kind === 'aisle') {
@@ -163,9 +167,10 @@ function Seat({
       className="seatmap__seat"
       disabled={!selectable}
       aria-pressed={cell.state === 'selected'}
-      aria-label={`Ghế ${cell.name} — ${SEAT_TYPE_VI[cell.typeName] ?? cell.typeName} — ${LABEL[cell.state]}`}
-      title={`${cell.name} · ${SEAT_TYPE_VI[cell.typeName] ?? cell.typeName} · ${LABEL[cell.state]}`}
-      onClick={() => cell.seat && onToggle(cell.seat)}
+      // Tên đọc phải chứa chữ đang hiện trên ghế (số) thành một từ riêng.
+      aria-label={`Ghế ${cell.name} — số ${cell.label} — ${seatTypeLabel(cell.typeName)} — ${LABEL[cell.state]}`}
+      title={`${cell.name} · ${seatTypeLabel(cell.typeName)} · ${LABEL[cell.state]}`}
+      onClick={() => onToggle(cell.seats)}
       style={{
         width,
         height: size,
@@ -194,28 +199,32 @@ export function SeatLegend({
   types,
   basePrice,
 }: {
-  types: Array<{ typeName: string; priceMultiplier: number }>;
+  types: SeatTypeInfo[];
   basePrice?: number;
 }) {
   return (
     <div className="seatmap__legend">
       {types
         .filter((type) => type.typeName !== 'AISLE')
-        .map((type) => (
-          <span className="seatmap__legend-item" key={type.typeName}>
-            <span
-              className="seatmap__swatch"
-              style={{ background: 'var(--surface)', borderColor: TYPE_BORDER[type.typeName] ?? 'var(--seat-normal)' }}
-              aria-hidden="true"
-            >
-              {TYPE_MARK[type.typeName]}
+        .map((type) => {
+          // A couple is one button for two seats, so its legend shows what that button costs.
+          const seatsPerPick = type.typeName === 'COUPLE' ? 2 : 1;
+          const price = (type.price ?? (basePrice ?? 0) * type.priceMultiplier) * seatsPerPick;
+          return (
+            <span className="seatmap__legend-item" key={type.typeName}>
+              <span
+                className="seatmap__swatch"
+                style={{ background: 'var(--surface)', borderColor: TYPE_BORDER[type.typeName] ?? 'var(--seat-normal)' }}
+                aria-hidden="true"
+              >
+                {TYPE_MARK[type.typeName]}
+              </span>
+              {seatTypeLabel(type.typeName)}
+              {seatsPerPick > 1 ? ' (2 ghế)' : ''}
+              {price > 0 ? <span style={{ color: 'var(--ink-5)' }}>{vnd(price)}</span> : null}
             </span>
-            {SEAT_TYPE_VI[type.typeName] ?? type.typeName}
-            {basePrice ? (
-              <span style={{ color: 'var(--ink-5)' }}>{vnd(Math.round(basePrice * type.priceMultiplier))}</span>
-            ) : null}
-          </span>
-        ))}
+          );
+        })}
       <span className="seatmap__legend-item">
         <span className="seatmap__swatch" style={{ background: 'var(--accent)', borderColor: 'var(--accent)' }} />
         Đang chọn
