@@ -19,9 +19,12 @@ import {
   Segmented,
   describeError,
 } from '@/components/ui';
+import { EMAIL_ERROR, isValidEmail } from '@/lib/email';
 import { hhmm, isoDate, mmss, startOfToday, vnd } from '@/lib/format';
 import { ApiError } from '@/lib/http';
+import { PHONE_ERROR, isValidPhone, normalizePhone } from '@/lib/phone';
 import { estimateSeatTotal, getShowtimeMultiplier, seatNames } from '@/lib/seatmap';
+import { bookingClosesAt, isBookable } from '@/lib/showtime';
 import { unlockSeats, useSeatHold } from '@/lib/useSeatHold';
 import { useAuth } from '@/store/auth';
 import { counterOrdersStore } from '@/store/counterOrders';
@@ -42,6 +45,20 @@ const METHODS: Array<{ value: BookingPaymentMethod; label: string }> = [
 /** Confirming again can't succeed after these: the booking no longer stands. */
 const DEAD_ORDER_CODES = ['BOOKING_EXPIRED', 'BOOKING_INVALID_STATUS', 'SEAT_ALREADY_BOOKED'];
 
+interface CounterShow {
+  showtimeId: number;
+  movieTitle: string;
+  startTime: string;
+  endTime: string;
+  roomName: string;
+  format: string;
+  basePrice: number;
+  status: string;
+}
+
+/** Keeps its own showtime: the day's schedule may no longer return it after a reload. */
+type UnpaidOrder = CashOrder & { show?: CounterShow };
+
 /** 4a — counter sales: pick a showtime, pick seats, take payment. */
 export default function CounterPage() {
   const toast = useToast();
@@ -53,7 +70,7 @@ export default function CounterPage() {
   const [customerType, setCustomerType] = useState<CustomerType>('WALK_IN');
   const [method, setMethod] = useState<BookingPaymentMethod>('CASH');
   const [quantities, setQuantities] = useState<Record<number, number>>({});
-  const [unpaidCash, setUnpaidCash] = useState<CashOrder | null>(restored?.cash ?? null);
+  const [unpaidCash, setUnpaidCash] = useState<UnpaidOrder | null>(restored?.cash ?? null);
   const [qrOrders, setQrOrders] = useState<QrOrder[]>(restored?.qr ?? []);
   const [openQrId, setOpenQrId] = useState<number | null>(null);
 
@@ -61,6 +78,10 @@ export default function CounterPage() {
   const [contactName, setContactName] = useState('');
   const [contactPhone, setContactPhone] = useState('');
   const [contactEmail, setContactEmail] = useState('');
+  // Set by a refused submit; from then on the errors follow what is being typed.
+  const [checkContact, setCheckContact] = useState(false);
+  const phoneError = checkContact && !isValidPhone(contactPhone) ? PHONE_ERROR : null;
+  const emailError = checkContact && !isValidEmail(contactEmail) ? EMAIL_ERROR : null;
 
   // Member lookup
   const [lookupEmail, setLookupEmail] = useState('');
@@ -84,6 +105,9 @@ export default function CounterPage() {
     queryKey: ['showtimes', 'cinema', cinemaId, today],
     queryFn: () => showtimeApi.byCinema(cinemaId!, today),
     enabled: cinemaId !== null,
+    // A sold-out or cancelled showtime must leave the list while the counter stays open.
+    refetchInterval: 60_000,
+    refetchOnWindowFocus: true,
   });
 
   // Flatten the cinema's day into one chronological list of showtimes.
@@ -91,19 +115,7 @@ export default function CounterPage() {
   // showtimeId — a showtime belongs to exactly one movie, and repeating one
   // would collide on the React key and render the row twice.
   const shows = useMemo(() => {
-    const byId = new Map<
-      number,
-      {
-        showtimeId: number;
-        movieTitle: string;
-        startTime: string;
-        endTime: string;
-        roomName: string;
-        format: string;
-        basePrice: number;
-        status: string;
-      }
-    >();
+    const byId = new Map<number, CounterShow>();
     for (const entry of schedule.data ?? []) {
       for (const show of entry.showtimes) {
         if (byId.has(show.showtimeId)) continue;
@@ -122,11 +134,23 @@ export default function CounterPage() {
     return [...byId.values()].sort((a, b) => a.startTime.localeCompare(b.startTime));
   }, [schedule.data]);
 
-  useEffect(() => {
-    if (showtimeId === null && shows.length) setShowtimeId(shows[0].showtimeId);
-  }, [shows, showtimeId]);
+  // Only what the backend would still accept, judged against the clock on every render.
+  const openShows = shows.filter((show) => isBookable(show));
+  const nextClose = openShows.length ? Math.min(...openShows.map((show) => bookingClosesAt(show)!)) : null;
 
-  const current = shows.find((show) => show.showtimeId === showtimeId) ?? null;
+  // So render again when the next one closes, and on return to the tab, where timers are held back.
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const update = () => setTick((count) => count + 1);
+    const timer = nextClose === null ? undefined : window.setTimeout(update, nextClose - Date.now() + 1);
+    document.addEventListener('visibilitychange', update);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', update);
+    };
+  }, [nextClose, tick]);
+
+  const current = shows.find((show) => show.showtimeId === showtimeId) ?? unpaidCash?.show ?? null;
 
   const hold = useSeatHold(showtimeId, { store: counterHoldStore, keepOnLeave: false });
   const { seats } = hold;
@@ -174,6 +198,7 @@ export default function CounterPage() {
     setContactName('');
     setContactPhone('');
     setContactEmail('');
+    setCheckContact(false);
     setLookupEmail('');
     setMember(null);
   }
@@ -212,7 +237,7 @@ export default function CounterPage() {
           customerId: customerType === 'REGISTERED' ? member!.userId : null,
           contactName: customerType === 'WALK_IN' ? contactName.trim() || null : member!.name,
           contactEmail: customerType === 'WALK_IN' ? contactEmail.trim() || null : member!.email,
-          contactPhone: customerType === 'WALK_IN' ? contactPhone.trim() || null : member!.phone,
+          contactPhone: customerType === 'WALK_IN' ? normalizePhone(contactPhone) || null : member!.phone,
           seatIds: picked.map((seat) => seat.seatId),
           paymentMethod: method,
           foodItems: Object.entries(quantities).map(([foodId, quantity]) => ({
@@ -227,8 +252,9 @@ export default function CounterPage() {
       hold.handOver();
 
       if (method === 'CASH') {
-        const order: CashOrder = {
+        const order: UnpaidOrder = {
           booking,
+          show: current ?? undefined,
           cinemaId: cinemaId!,
           showtimeId: showtimeId!,
           seats: picked,
@@ -269,6 +295,19 @@ export default function CounterPage() {
       toast.error(new Error('Chưa tra được khách thành viên. Nhập email và bấm Tìm.'));
       return;
     }
+    if (!unpaidCash && customerType === 'WALK_IN') {
+      const invalid = !isValidPhone(contactPhone)
+        ? 'counter-phone'
+        : !isValidEmail(contactEmail)
+          ? 'counter-email'
+          : null;
+      if (invalid) {
+        setCheckContact(true);
+        // The button sits far below these inputs: bring the wrong one back into view.
+        document.getElementById(invalid)?.focus();
+        return;
+      }
+    }
     submitting.current = true;
     createOrder.mutate();
   }
@@ -307,6 +346,18 @@ export default function CounterPage() {
   // What is being charged must not drift from what is on screen.
   const locked = createOrder.isPending || unpaidCash !== null;
 
+  // Unless a sale is in progress, stay on a showtime that still takes bookings.
+  useEffect(() => {
+    if (locked || !schedule.data || openShows.some((show) => show.showtimeId === showtimeId)) return;
+    // useSeatHold releases the held seats once the showtime changes.
+    if (showtimeId !== null && hold.selected.length > 0) {
+      const name = current ? `Suất ${hhmm(current.startTime)} · ${current.movieTitle}` : 'Suất đang chọn';
+      toast.show(`${name} đã ngừng bán vé. Ghế đã chọn được bỏ.`, 'error');
+    }
+    setShowtimeId(openShows[0]?.showtimeId ?? null);
+    // Deps: openShows only changes along with the schedule or the next closing time.
+  }, [locked, schedule.data, showtimeId, nextClose]);
+
   return (
     <div className="staff-counter">
       {/* ---- Today's showtimes ---- */}
@@ -336,12 +387,17 @@ export default function CounterPage() {
           <div className="counter-shows__list">
             {schedule.isLoading ? (
               <Loading inline />
-            ) : schedule.isError ? (
+            ) : schedule.isLoadingError ? (
               <ErrorState error={schedule.error} onRetry={() => void schedule.refetch()} />
             ) : shows.length === 0 ? (
               <EmptyState title="Không có suất hôm nay" description="Rạp này chưa có suất chiếu trong ngày." />
+            ) : openShows.length === 0 ? (
+              <EmptyState
+                title="Đã ngừng bán vé hôm nay"
+                description="Mọi suất chiếu hôm nay của rạp này đã ngừng nhận đặt vé."
+              />
             ) : (
-              shows.map((show) => (
+              openShows.map((show) => (
                 <button
                   type="button"
                   className="show-row"
@@ -357,7 +413,6 @@ export default function CounterPage() {
                       {show.roomName} · {show.format}
                     </span>
                   </span>
-                  <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-4)' }}>{show.status}</span>
                 </button>
               ))
             )}
@@ -469,21 +524,42 @@ export default function CounterPage() {
                 onChange={(event) => setContactName(event.target.value)}
                 aria-label="Tên khách"
               />
-              <Input
-                small
-                placeholder="Số điện thoại"
-                value={contactPhone}
-                onChange={(event) => setContactPhone(event.target.value)}
-                aria-label="Số điện thoại"
-              />
-              <Input
-                small
-                type="email"
-                placeholder="Email nhận vé"
-                value={contactEmail}
-                onChange={(event) => setContactEmail(event.target.value)}
-                aria-label="Email nhận vé"
-              />
+              <div className="field" style={{ minWidth: 0 }}>
+                <Input
+                  small
+                  id="counter-phone"
+                  inputMode="tel"
+                  placeholder="Số điện thoại"
+                  value={contactPhone}
+                  onChange={(event) => setContactPhone(event.target.value)}
+                  aria-label="Số điện thoại"
+                  aria-invalid={phoneError ? true : undefined}
+                  aria-describedby={phoneError ? 'counter-phone-error' : undefined}
+                />
+                {phoneError && (
+                  <span className="field__error" id="counter-phone-error">
+                    {phoneError}
+                  </span>
+                )}
+              </div>
+              <div className="field" style={{ minWidth: 0 }}>
+                <Input
+                  small
+                  id="counter-email"
+                  type="email"
+                  placeholder="Email nhận vé"
+                  value={contactEmail}
+                  onChange={(event) => setContactEmail(event.target.value)}
+                  aria-label="Email nhận vé"
+                  aria-invalid={emailError ? true : undefined}
+                  aria-describedby={emailError ? 'counter-email-error' : undefined}
+                />
+                {emailError && (
+                  <span className="field__error" id="counter-email-error">
+                    {emailError}
+                  </span>
+                )}
+              </div>
             </div>
           )}
 
