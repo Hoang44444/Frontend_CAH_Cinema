@@ -7,7 +7,7 @@ import type { BookingStatus, InvoiceSeat } from '@/api/types';
 import { SiteHeader, Stepper } from '@/components/layout/SiteLayout';
 import { Button, EmptyState, PosterBox, StatusBadge } from '@/components/ui';
 import { ddmmyyyy, dowDateLong, hhmm, vnd } from '@/lib/format';
-import { tokenStore } from '@/lib/http';
+import { ApiError, tokenStore } from '@/lib/http';
 import { pendingPaymentStore } from '@/store/pendingPayment';
 import { useToast } from '@/store/toast';
 import './booking.css';
@@ -95,14 +95,14 @@ type HeroView = {
   glyph: 'ok' | 'spin' | 'fail' | 'clock';
   color: string;
   bgColor: string;
-  statusLabel: string;
+  /** Null when the booking status is unknown. */
+  statusLabel: string | null;
 };
 
 function heroFor(
   status: BookingStatus | 'LOADING',
   gatewayFailed: boolean,
   gatewayReason: string | null,
-  gatewaySuccess: boolean = false,
 ): HeroView {
   if (gatewayFailed && status === 'PENDING') {
     return {
@@ -114,18 +114,6 @@ function heroFor(
       color: 'var(--danger)',
       bgColor: 'var(--danger-soft)',
       statusLabel: 'FAILED',
-    };
-  }
-
-  // Khi cổng thanh toán đã xác nhận trừ tiền thành công, hiển thị tích cực ngay không để khách chờ IPN
-  if (gatewaySuccess && (status === 'PENDING' || status === 'LOADING')) {
-    return {
-      title: 'Thanh toán thành công',
-      body: 'Giao dịch đã được cổng thanh toán ghi nhận thành công. Hệ thống đang đồng bộ và xuất vé điện tử...',
-      glyph: 'ok',
-      color: 'var(--ok)',
-      bgColor: '#edf8f2',
-      statusLabel: 'PAID',
     };
   }
 
@@ -195,6 +183,25 @@ function heroFor(
         statusLabel: String(status),
       };
   }
+}
+
+/** The booking could not be read, so nothing may be claimed about the payment. */
+function loadFailedHero(error: Error | null): HeroView {
+  const status = error instanceof ApiError ? error.status : null;
+  let body = 'Hệ thống chưa phản hồi. Nếu bạn đã bị trừ tiền, vui lòng không thanh toán lại và bấm “Kiểm tra lại” sau ít phút.';
+  if (status === 401) {
+    body = 'Bạn cần đăng nhập bằng tài khoản đã đặt vé để xem kết quả. Vui lòng không thanh toán lại.';
+  } else if (status === 403 || status === 404) {
+    body = 'Booking này không có trong tài khoản đang đăng nhập. Vui lòng kiểm tra lại tài khoản đã đặt vé.';
+  }
+  return {
+    title: 'Chưa kiểm tra được thanh toán',
+    body,
+    glyph: 'clock',
+    color: 'var(--ink-3)',
+    bgColor: 'var(--surface-sunken)',
+    statusLabel: null,
+  };
 }
 
 export default function PaymentResultPage() {
@@ -284,6 +291,9 @@ export default function PaymentResultPage() {
       const status = query.state.data?.status;
       if (status && status !== 'PENDING') return false;
       if (Date.now() - startedAt > POLL_TIMEOUT_MS) return false;
+      // Asking again won't change a refusal; other failures may be temporary.
+      const { error } = query.state;
+      if (error instanceof ApiError && error.status >= 400 && error.status < 500) return false;
       return POLL_MS;
     },
   });
@@ -323,20 +333,16 @@ export default function PaymentResultPage() {
     }
   }, [booking.data?.status]);
 
-  const gatewaySuccess = useMemo(() => {
-    return vnpResponseCode === '00' || momoResultCode === '0' || momoResultCode === '9000';
-  }, [vnpResponseCode, momoResultCode]);
+  // Not isError: that resets on every poll and would make the page flicker.
+  const loadFailed = !booking.data && booking.errorUpdateCount > 0;
 
-  // Hero status view
+  // Hero status view. Only the backend decides success: the codes in the URL can be edited by anyone.
   const hero = useMemo(
     () =>
-      heroFor(
-        booking.data?.status ?? 'LOADING',
-        Boolean(gatewayFailure),
-        gatewayFailure?.message ?? null,
-        gatewaySuccess,
-      ),
-    [booking.data?.status, gatewayFailure, gatewaySuccess],
+      loadFailed
+        ? loadFailedHero(booking.error)
+        : heroFor(booking.data?.status ?? 'LOADING', Boolean(gatewayFailure), gatewayFailure?.message ?? null),
+    [loadFailed, booking.error, booking.data?.status, gatewayFailure],
   );
 
   // Movie & Ticket facts consolidated from invoice + pendingInfo
@@ -411,8 +417,8 @@ export default function PaymentResultPage() {
     );
   }
 
-  const isSuccess = booking.data?.status === 'PAID' || booking.data?.status === 'CHECKED_IN' || gatewaySuccess;
-  const isPending = !isSuccess && (booking.data?.status === 'PENDING' || booking.isLoading);
+  const isSuccess = booking.data?.status === 'PAID' || booking.data?.status === 'CHECKED_IN';
+  const isPending = !loadFailed && (booking.data?.status === 'PENDING' || booking.isLoading);
 
   return (
     <div className="screen" style={{ display: 'flex', flexDirection: 'column' }}>
@@ -462,7 +468,7 @@ export default function PaymentResultPage() {
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
-              <StatusBadge status={hero.statusLabel} />
+              {hero.statusLabel && <StatusBadge status={hero.statusLabel} />}
               <h1 className="result-hero__title" style={{ color: hero.color }}>
                 {hero.title}
               </h1>
@@ -511,7 +517,7 @@ export default function PaymentResultPage() {
                   Chi tiết thanh toán
                 </span>
                 <span style={{ fontSize: 12, color: 'var(--ink-5)' }}>
-                  {booking.isFetching ? 'đang đồng bộ…' : 'đã cập nhật'}
+                  {booking.isFetching ? 'đang đồng bộ…' : loadFailed ? 'chưa cập nhật' : 'đã cập nhật'}
                 </span>
               </div>
 
@@ -789,9 +795,16 @@ export default function PaymentResultPage() {
 
             {!isSuccess && !isPending && (
               <>
-                <Link to="/movies" className="btn btn--accent btn--md" style={{ color: '#fff' }}>
-                  Đặt lại vé khác
-                </Link>
+                {/* The payment may have gone through, so don't invite a second one. */}
+                {loadFailed ? (
+                  <Link to="/my-tickets" className="btn btn--accent btn--md" style={{ color: '#fff' }}>
+                    Xem vé của tôi
+                  </Link>
+                ) : (
+                  <Link to="/movies" className="btn btn--accent btn--md" style={{ color: '#fff' }}>
+                    Đặt lại vé khác
+                  </Link>
+                )}
                 <Button
                   variant="outline"
                   size="md"
