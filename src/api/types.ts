@@ -458,6 +458,20 @@ export interface MomoPayResponse {
 
 /* ---------- Refunds ---------- */
 
+/** A refund still waiting for, or being handled at, a counter (GET /staff/refunds). */
+export interface StaffRefundDTO {
+  refundId: number;
+  bookingId: number;
+  amount: number;
+  status: 'REQUESTED' | 'PROCESSING';
+  cause: string;
+  customerName: string | null;
+  actorStaffId: number | null;
+  actorStaffName: string | null;
+  claimedAt: string | null;
+  createdAt: string;
+}
+
 export interface ClaimRefundResponseDTO {
   refundId: number;
   bookingId: number;
