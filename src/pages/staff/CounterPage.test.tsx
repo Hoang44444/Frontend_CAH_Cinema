@@ -265,4 +265,68 @@ describe('CounterPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Hiện mã' }));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
+
+  it('SĐT hoặc email sai định dạng thì báo ngay tại ô và không tạo đơn', async () => {
+    renderWithProviders(<CounterPage />);
+    await pick('B2');
+    const phone = screen.getByLabelText('Số điện thoại');
+    const email = screen.getByLabelText('Email nhận vé');
+    fireEvent.change(phone, { target: { value: '09abc' } });
+    fireEvent.change(email, { target: { value: 'khach@' } });
+    fireEvent.click(createButton());
+    expect(phone).toHaveAttribute('aria-invalid', 'true');
+    expect(phone).toHaveAccessibleDescription('Số điện thoại phải gồm 9–11 chữ số.');
+    expect(email).toHaveAttribute('aria-invalid', 'true');
+    expect(email).toHaveAccessibleDescription('Email không đúng định dạng.');
+    expect(staffApi.createBooking).not.toHaveBeenCalled();
+
+    // Sửa ô nào thì lỗi ô đó tự hết; còn một ô sai thì vẫn chưa gửi.
+    fireEvent.change(phone, { target: { value: '0901234567' } });
+    expect(phone).not.toHaveAttribute('aria-invalid');
+    expect(screen.queryByText('Số điện thoại phải gồm 9–11 chữ số.')).not.toBeInTheDocument();
+    fireEvent.click(createButton());
+    expect(email).toHaveFocus();
+    expect(staffApi.createBooking).not.toHaveBeenCalled();
+
+    fireEvent.change(email, { target: { value: 'khach@test.local' } });
+    expect(screen.queryByText('Email không đúng định dạng.')).not.toBeInTheDocument();
+    fireEvent.click(createButton());
+    await screen.findByText(/Đã thu 118.000đ/);
+    expect(staffApi.createBooking).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['bỏ trống', '', '', null],
+    ['chỉ có khoảng trắng', '   ', '   ', null],
+    ['SĐT có dấu cách, dấu chấm', ' 0901 234.567 ', '', '0901234567'],
+  ])('SĐT và email %s vẫn tạo được đơn', async (_, phone, email, sentPhone) => {
+    renderWithProviders(<CounterPage />);
+    await pick('B2');
+    fireEvent.change(screen.getByLabelText('Số điện thoại'), { target: { value: phone } });
+    fireEvent.change(screen.getByLabelText('Email nhận vé'), { target: { value: email } });
+    fireEvent.click(createButton());
+    await screen.findByText(/Đã thu 118.000đ/);
+    expect(staffApi.createBooking).toHaveBeenCalledWith(
+      expect.objectContaining({ contactPhone: sentPhone, contactEmail: null }),
+    );
+  });
+
+  it('ô khách vãng lai đang sai không chặn đơn của thành viên', async () => {
+    vi.mocked(staffApi.lookupCustomer).mockResolvedValue({
+      userId: 3, name: 'Thành Viên', email: 'tv@test.local', phone: '0900000000', rankLevel: 'GOLD',
+    } as never);
+    renderWithProviders(<CounterPage />);
+    await pick('B2');
+    fireEvent.change(screen.getByLabelText('Số điện thoại'), { target: { value: 'abc' } });
+    fireEvent.click(createButton());
+    fireEvent.click(screen.getByRole('tab', { name: 'Thành viên' }));
+    fireEvent.change(screen.getByLabelText('Email khách thành viên'), { target: { value: 'tv@test.local' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Tìm' }));
+    await screen.findByText('Thành Viên');
+    fireEvent.click(createButton());
+    await screen.findByText(/Đã thu 118.000đ/);
+    expect(staffApi.createBooking).toHaveBeenCalledWith(
+      expect.objectContaining({ customerType: 'REGISTERED', customerId: 3, contactPhone: '0900000000' }),
+    );
+  });
 });

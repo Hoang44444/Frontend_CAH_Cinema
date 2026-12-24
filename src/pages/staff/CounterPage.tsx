@@ -19,8 +19,10 @@ import {
   Segmented,
   describeError,
 } from '@/components/ui';
+import { EMAIL_ERROR, isValidEmail } from '@/lib/email';
 import { hhmm, isoDate, mmss, startOfToday, vnd } from '@/lib/format';
 import { ApiError } from '@/lib/http';
+import { PHONE_ERROR, isValidPhone, normalizePhone } from '@/lib/phone';
 import { estimateSeatTotal, getShowtimeMultiplier, seatNames } from '@/lib/seatmap';
 import { unlockSeats, useSeatHold } from '@/lib/useSeatHold';
 import { useAuth } from '@/store/auth';
@@ -61,6 +63,10 @@ export default function CounterPage() {
   const [contactName, setContactName] = useState('');
   const [contactPhone, setContactPhone] = useState('');
   const [contactEmail, setContactEmail] = useState('');
+  // Set by a refused submit; from then on the errors follow what is being typed.
+  const [checkContact, setCheckContact] = useState(false);
+  const phoneError = checkContact && !isValidPhone(contactPhone) ? PHONE_ERROR : null;
+  const emailError = checkContact && !isValidEmail(contactEmail) ? EMAIL_ERROR : null;
 
   // Member lookup
   const [lookupEmail, setLookupEmail] = useState('');
@@ -174,6 +180,7 @@ export default function CounterPage() {
     setContactName('');
     setContactPhone('');
     setContactEmail('');
+    setCheckContact(false);
     setLookupEmail('');
     setMember(null);
   }
@@ -212,7 +219,7 @@ export default function CounterPage() {
           customerId: customerType === 'REGISTERED' ? member!.userId : null,
           contactName: customerType === 'WALK_IN' ? contactName.trim() || null : member!.name,
           contactEmail: customerType === 'WALK_IN' ? contactEmail.trim() || null : member!.email,
-          contactPhone: customerType === 'WALK_IN' ? contactPhone.trim() || null : member!.phone,
+          contactPhone: customerType === 'WALK_IN' ? normalizePhone(contactPhone) || null : member!.phone,
           seatIds: picked.map((seat) => seat.seatId),
           paymentMethod: method,
           foodItems: Object.entries(quantities).map(([foodId, quantity]) => ({
@@ -268,6 +275,19 @@ export default function CounterPage() {
     if (!unpaidCash && customerType === 'REGISTERED' && !member) {
       toast.error(new Error('Chưa tra được khách thành viên. Nhập email và bấm Tìm.'));
       return;
+    }
+    if (!unpaidCash && customerType === 'WALK_IN') {
+      const invalid = !isValidPhone(contactPhone)
+        ? 'counter-phone'
+        : !isValidEmail(contactEmail)
+          ? 'counter-email'
+          : null;
+      if (invalid) {
+        setCheckContact(true);
+        // The button sits far below these inputs: bring the wrong one back into view.
+        document.getElementById(invalid)?.focus();
+        return;
+      }
     }
     submitting.current = true;
     createOrder.mutate();
@@ -469,21 +489,42 @@ export default function CounterPage() {
                 onChange={(event) => setContactName(event.target.value)}
                 aria-label="Tên khách"
               />
-              <Input
-                small
-                placeholder="Số điện thoại"
-                value={contactPhone}
-                onChange={(event) => setContactPhone(event.target.value)}
-                aria-label="Số điện thoại"
-              />
-              <Input
-                small
-                type="email"
-                placeholder="Email nhận vé"
-                value={contactEmail}
-                onChange={(event) => setContactEmail(event.target.value)}
-                aria-label="Email nhận vé"
-              />
+              <div className="field" style={{ minWidth: 0 }}>
+                <Input
+                  small
+                  id="counter-phone"
+                  inputMode="tel"
+                  placeholder="Số điện thoại"
+                  value={contactPhone}
+                  onChange={(event) => setContactPhone(event.target.value)}
+                  aria-label="Số điện thoại"
+                  aria-invalid={phoneError ? true : undefined}
+                  aria-describedby={phoneError ? 'counter-phone-error' : undefined}
+                />
+                {phoneError && (
+                  <span className="field__error" id="counter-phone-error">
+                    {phoneError}
+                  </span>
+                )}
+              </div>
+              <div className="field" style={{ minWidth: 0 }}>
+                <Input
+                  small
+                  id="counter-email"
+                  type="email"
+                  placeholder="Email nhận vé"
+                  value={contactEmail}
+                  onChange={(event) => setContactEmail(event.target.value)}
+                  aria-label="Email nhận vé"
+                  aria-invalid={emailError ? true : undefined}
+                  aria-describedby={emailError ? 'counter-email-error' : undefined}
+                />
+                {emailError && (
+                  <span className="field__error" id="counter-email-error">
+                    {emailError}
+                  </span>
+                )}
+              </div>
             </div>
           )}
 
