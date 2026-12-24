@@ -122,9 +122,18 @@ export default function AdminMoviesPage() {
     enabled: editingId !== null,
   });
 
+  /** Gọi mỗi khi nội dung form bị thay, để lỗi của phim trước không ở lại. */
+  function clearErrors() {
+    setTrailerError(null);
+    setSubmitted(false);
+  }
+
   // Load the selected movie into the editor once its detail arrives.
   useEffect(() => {
-    if (detail.data && detail.data.movieId === editingId) setForm(toForm(detail.data));
+    if (detail.data && detail.data.movieId === editingId) {
+      setForm(toForm(detail.data));
+      clearErrors();
+    }
   }, [detail.data, editingId]);
 
   // Select the first row so the editor is never empty on arrival.
@@ -167,6 +176,7 @@ export default function AdminMoviesPage() {
       toast.success('Đã xóa phim.');
       setEditingId(null);
       setForm(EMPTY_FORM);
+      clearErrors();
       void queryClient.invalidateQueries({ queryKey: ['admin', 'movies'] });
       void queryClient.invalidateQueries({ queryKey: ['movies'] });
     },
@@ -176,6 +186,7 @@ export default function AdminMoviesPage() {
   function startCreate() {
     setEditingId(null);
     setForm({ ...EMPTY_FORM });
+    clearErrors();
   }
 
   function validateTrailer(value: string) {

@@ -110,3 +110,80 @@ describe('AdminMoviesPage: thời lượng', () => {
     );
   });
 });
+
+describe('AdminMoviesPage: lỗi cũ không theo sang form khác', () => {
+  const TRAILER_ERROR = 'URL trailer chưa hợp lệ.';
+  const trailerInput = () => screen.getByLabelText('Trailer URL');
+  const typeBadTrailer = () => {
+    fireEvent.change(trailerInput(), { target: { value: 'abc' } });
+    expect(screen.getByText(TRAILER_ERROR)).toBeInTheDocument();
+  };
+
+  async function openMovie(title: string) {
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(title) }));
+    await screen.findByDisplayValue(title);
+  }
+
+  function expectNoTrailerError() {
+    expect(screen.queryByText(TRAILER_ERROR)).not.toBeInTheDocument();
+    expect(trailerInput()).not.toHaveAttribute('aria-invalid');
+  }
+
+  it('bấm "+ Thêm phim" thì form mới không còn lỗi trailer của phim trước', async () => {
+    await renderPage();
+    typeBadTrailer();
+    fireEvent.click(screen.getByRole('button', { name: '+ Thêm phim' }));
+
+    expect(trailerInput()).toHaveValue('');
+    expectNoTrailerError();
+  });
+
+  it('chuyển sang phim khác, kể cả phim đã tải rồi, thì không còn lỗi trailer', async () => {
+    await renderPage();
+    typeBadTrailer();
+    await openMovie('Phim B');
+    expectNoTrailerError();
+
+    typeBadTrailer();
+    await openMovie('Phim A');
+    expectNoTrailerError();
+  });
+
+  it('xóa phim thì không còn lỗi trailer của phim vừa xóa', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    await renderPage();
+    await openMovie('Phim B');
+    typeBadTrailer();
+    fireEvent.click(screen.getByRole('button', { name: 'Xóa' }));
+
+    await screen.findByDisplayValue('Phim A');
+    expectNoTrailerError();
+  });
+
+  it('lỗi thời lượng không theo sang phim khác hay form mới', async () => {
+    const durationError = 'Nhập thời lượng là số nguyên dương (phút).';
+    await renderPage();
+    fireEvent.change(durationInput(), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu thay đổi' }));
+    expect(screen.getByText(durationError)).toBeInTheDocument();
+
+    await openMovie('Phim B');
+    expect(screen.queryByText(durationError)).not.toBeInTheDocument();
+    fireEvent.change(durationInput(), { target: { value: '' } });
+    expect(screen.queryByText(durationError)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu thay đổi' }));
+    expect(screen.getByText(durationError)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '+ Thêm phim' }));
+    expect(screen.queryByText(durationError)).not.toBeInTheDocument();
+  });
+
+  it('bấm lại đúng phim đang chọn thì vẫn giữ giá trị sai và lỗi của nó', async () => {
+    await renderPage();
+    typeBadTrailer();
+    fireEvent.click(screen.getByRole('button', { name: /Phim A/ }));
+
+    expect(trailerInput()).toHaveValue('abc');
+    expect(screen.getByText(TRAILER_ERROR)).toBeInTheDocument();
+  });
+});
