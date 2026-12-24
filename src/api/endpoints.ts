@@ -61,6 +61,7 @@ import type {
   UpdateShowtimeDTO,
   UpdateVoucherRequestDTO,
   UserDTO,
+  FullInvoiceDTO,
   UserProfileBundle,
   VnpayPayResponse,
   VoucherResponseDTO,
@@ -112,6 +113,10 @@ export const authApi = {
 
 export const userApi = {
   me: () => http.get<UserProfileBundle>(`${V1}/users/me`),
+
+  /** Every booking of the signed-in user, any status, newest first. */
+  bookings: (params: { page?: number; size?: number } = {}) =>
+    http.get<Page<FullInvoiceDTO>>(`${V1}/users/me/bookings`, { query: params }),
 
   updateMe: (payload: { name?: string; email?: string; phone?: string; avatarUrl?: string }) =>
     http.patch<UserDTO>(`${V1}/users/me`, payload),

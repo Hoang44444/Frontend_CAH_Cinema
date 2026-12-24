@@ -3,6 +3,7 @@ import { screen, waitFor, fireEvent } from '@testing-library/react';
 import { renderWithProviders } from '@/test/test-utils';
 import AuthPage from './AuthPage';
 import { authApi } from '@/api/endpoints';
+import { ApiError } from '@/lib/http';
 
 vi.mock('@/api/endpoints', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/api/endpoints')>();
@@ -29,10 +30,9 @@ describe('Forgot Password Flow (Luồng Quên & Đổi mật khẩu)', () => {
     localStorage.clear();
   });
 
-  it('chuyển ngay sang bước nhập OTP khi gửi email mà không bắt người dùng chờ server', async () => {
-    // Giả lập server gửi OTP mất 2 giây
+  it('chỉ sang bước nhập OTP sau khi gửi mã thành công (DEF-UI-66)', async () => {
     let resolveSendOtp!: () => void;
-    vi.mocked(authApi.sendOtp).mockImplementation(
+    vi.mocked(authApi.sendOtp).mockImplementationOnce(
       () =>
         new Promise<unknown>((resolve) => {
           resolveSendOtp = () => resolve(undefined);
@@ -40,28 +40,32 @@ describe('Forgot Password Flow (Luồng Quên & Đổi mật khẩu)', () => {
     );
 
     renderWithProviders(<AuthPage />, { initialEntries: ['/auth'] });
+    fireEvent.click(screen.getByRole('tab', { name: /Quên mật khẩu/i }));
+    fireEvent.change(screen.getByPlaceholderText('you@example.com'), { target: { value: 'test@example.com' } });
+    fireEvent.click(screen.getByRole('button', { name: /Gửi mã OTP/i }));
 
-    // Chuyển sang tab Quên mật khẩu
-    const forgotTab = screen.getByRole('tab', { name: /Quên mật khẩu/i });
-    fireEvent.click(forgotTab);
-
+    // Server chưa trả lời: vẫn ở bước Email, nút bị khóa để không gửi hai lần.
     expect(screen.getByRole('heading', { name: 'Quên mật khẩu' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Gửi mã OTP/i })).toBeDisabled();
 
-    // Nhập email
-    const emailInput = screen.getByPlaceholderText('you@example.com');
-    fireEvent.change(emailInput, { target: { value: 'test@example.com' } });
-
-    // Bấm Gửi mã OTP
-    const submitBtn = screen.getByRole('button', { name: /Gửi mã OTP/i });
-    fireEvent.click(submitBtn);
-
-    // Màn hình PHẢI chuyển ngay sang "Nhập mã OTP" mà KHÔNG cần đợi resolveSendOtp
-    expect(screen.getByRole('heading', { name: 'Nhập mã OTP' })).toBeInTheDocument();
-    expect(screen.getByText(/test@example.com/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Xác thực/i })).toBeInTheDocument();
-
-    // Gọi resolveSendOtp để server hoàn tất
     resolveSendOtp();
+    expect(await screen.findByRole('heading', { name: 'Nhập mã OTP' })).toBeInTheDocument();
+    expect(screen.getByText('test@example.com')).toBeInTheDocument();
+  });
+
+  it('ở lại bước Email và báo lỗi khi email chưa đăng ký (DEF-UI-66)', async () => {
+    vi.mocked(authApi.sendOtp).mockRejectedValueOnce(
+      new ApiError(404, 'Email chưa được đăng ký', 'EMAIL_NOT_REGISTERED', null),
+    );
+
+    renderWithProviders(<AuthPage />, { initialEntries: ['/auth'] });
+    fireEvent.click(screen.getByRole('tab', { name: /Quên mật khẩu/i }));
+    fireEvent.change(screen.getByPlaceholderText('you@example.com'), { target: { value: 'la@example.com' } });
+    fireEvent.click(screen.getByRole('button', { name: /Gửi mã OTP/i }));
+
+    expect(await screen.findByText('Email chưa được đăng ký')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Quên mật khẩu' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Nhập mã OTP' })).not.toBeInTheDocument();
   });
 
   it('lấy token từ fpVerifyOtp và gán đúng resetToken vào fpChangePassword', async () => {

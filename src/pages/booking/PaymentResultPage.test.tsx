@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen, waitFor, fireEvent } from '@testing-library/react';
+import { useLocation } from 'react-router-dom';
 import { renderWithProviders } from '@/test/test-utils';
 import PaymentResultPage from './PaymentResultPage';
 import { bookingApi, userApi } from '@/api/endpoints';
@@ -14,6 +15,11 @@ vi.mock('@/api/endpoints', () => ({
     me: vi.fn(),
   },
 }));
+
+function LocationProbe() {
+  const { pathname, search } = useLocation();
+  return <span data-testid="url">{pathname + search}</span>;
+}
 
 describe('PaymentResultPage (Màn hình kết quả thanh toán)', () => {
   beforeEach(() => {
@@ -350,5 +356,30 @@ describe('PaymentResultPage (Màn hình kết quả thanh toán)', () => {
     expect(screen.getByText('H08')).toBeInTheDocument();
     expect(screen.getByText('H09')).toBeInTheDocument();
     expect(screen.getByText('320.000đ')).toBeInTheDocument();
+  });
+
+  it('giữ mã booking trên URL để tải lại trang vẫn thấy kết quả (DEF-UI-64)', async () => {
+    // Stripe quay về không kèm mã booking, chỉ có marker trong localStorage.
+    pendingPaymentStore.save(42);
+    const page = (
+      <>
+        <PaymentResultPage />
+        <LocationProbe />
+      </>
+    );
+    const first = renderWithProviders(page, {
+      initialEntries: ['/payment/return?session_id=cs_test_1'],
+    });
+
+    expect(await screen.findByText('Thanh toán thành công')).toBeInTheDocument();
+    await waitFor(() => expect(pendingPaymentStore.get()).toBeNull());
+    const url = screen.getByTestId('url').textContent!;
+    expect(url).toBe('/payment/return?session_id=cs_test_1&bookingId=42');
+
+    // F5: mount lại từ URL hiện tại, marker đã bị xóa.
+    first.unmount();
+    renderWithProviders(page, { initialEntries: [url] });
+    expect(await screen.findByText('Thanh toán thành công')).toBeInTheDocument();
+    expect(screen.queryByText('Không tìm thấy mã đơn hàng')).not.toBeInTheDocument();
   });
 });

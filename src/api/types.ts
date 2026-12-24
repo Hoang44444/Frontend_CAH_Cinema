@@ -69,6 +69,9 @@ export interface UserDTO {
   totalPaid: number | null;
   totalPoint: number | null;
   rankLevel: RankLevel | string | null;
+  /** Next tier and the total spend it needs; null at the top tier. Only /users/me is guaranteed to carry them. */
+  nextRankLevel?: RankLevel | string | null;
+  nextRankMinTotalPaid?: number | null;
 }
 
 export interface AuthResponseDTO {
@@ -107,6 +110,9 @@ export interface FullInvoiceDTO {
   totalPrice: number | null;
   bookingCreatedAt: string;
   voucherCode: string | null;
+  /** Refund of a cancelled booking; both are absent when nothing has to be refunded. */
+  refundAmount?: number | null;
+  refundStatus?: RefundStatus | string | null;
   showtimeId: number | null;
   movieFormat: string | null;
   startTime: string | null;

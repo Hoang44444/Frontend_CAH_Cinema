@@ -1,6 +1,6 @@
 import { test as base, expect } from '@playwright/test';
 import type { UserDTO, UserRole } from '../../src/api/types';
-import { aUser } from '../mocks/factories';
+import { aUser, emptyPage } from '../mocks/factories';
 import { MockApi, ok } from './mock-api';
 import { seedStorage } from './storage';
 
@@ -32,6 +32,7 @@ export const test = base.extend<MockFixtures>({
         },
       });
       mockApi.on('GET', '/api/v1/users/me', ok({ user, recentInvoices: [] }));
+      mockApi.on('GET', '/api/v1/users/me/bookings', ok(emptyPage()));
       return user;
     });
   },

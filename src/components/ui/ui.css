@@ -239,6 +239,14 @@
   border-width: 1.5px;
 }
 
+.input:disabled {
+  background: var(--surface-disabled);
+  color: var(--ink-4);
+  -webkit-text-fill-color: var(--ink-4); /* Safari dims disabled text on its own */
+  opacity: 1;
+  cursor: not-allowed;
+}
+
 .input--sm {
   height: 42px;
   padding: 0 12px;

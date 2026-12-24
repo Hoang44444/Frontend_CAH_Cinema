@@ -10,6 +10,9 @@ const TYPE_BORDER: Record<string, string> = {
   COUPLE: 'var(--seat-couple)',
 };
 
+/** Non-colour cue, so VIP seats stay recognisable without telling the borders apart. */
+const TYPE_MARK: Record<string, string> = { VIP: '★' };
+
 interface SeatVisual {
   background: string;
   borderColor: string;
@@ -178,7 +181,16 @@ function Seat({
         cursor: selectable ? 'pointer' : 'not-allowed',
       }}
     >
-      {cell.state === 'available' || cell.state === 'selected' ? cell.label : ''}
+      {cell.state === 'available' || cell.state === 'selected' ? (
+        <>
+          {cell.label}
+          {TYPE_MARK[cell.typeName] && (
+            <span className="seatmap__mark" aria-hidden="true">
+              {TYPE_MARK[cell.typeName]}
+            </span>
+          )}
+        </>
+      ) : null}
     </button>
   );
 }
@@ -203,7 +215,10 @@ export function SeatLegend({
               <span
                 className="seatmap__swatch"
                 style={{ background: 'var(--surface)', borderColor: TYPE_BORDER[type.typeName] ?? 'var(--seat-normal)' }}
-              />
+                aria-hidden="true"
+              >
+                {TYPE_MARK[type.typeName]}
+              </span>
               {seatTypeLabel(type.typeName)}
               {seatsPerPick > 1 ? ' (2 ghế)' : ''}
               {price > 0 ? <span style={{ color: 'var(--ink-5)' }}>{vnd(price)}</span> : null}
