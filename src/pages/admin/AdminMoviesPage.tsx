@@ -35,6 +35,15 @@ const RATING_COLOR: Record<string, string> = {
  */
 const GRID = '44px 2fr 110px 80px 120px';
 
+/** Backend không cho tạo suất chiếu cho phim ngắn hơn mức này. */
+const MIN_DURATION = 15;
+
+function checkDuration(value: string): string | undefined {
+  if (!/^\d+$/.test(value) || Number(value) === 0) return 'Nhập thời lượng là số nguyên dương (phút).';
+  if (Number(value) < MIN_DURATION) return `Thời lượng tối thiểu ${MIN_DURATION} phút.`;
+  return undefined;
+}
+
 interface FormState {
   title: string;
   description: string;
@@ -91,6 +100,8 @@ export default function AdminMoviesPage() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [trailerError, setTrailerError] = useState<string | null>(null);
+  /** Chỉ báo lỗi thời lượng sau lần bấm lưu đầu tiên. */
+  const [submitted, setSubmitted] = useState(false);
 
   const genres = useQuery({ queryKey: ['genres'], queryFn: movieApi.genres });
   const movies = useQuery({
@@ -182,6 +193,7 @@ export default function AdminMoviesPage() {
 
   const rows: MovieSummaryDTO[] = movies.data?.content ?? [];
   const canSave = form.title.trim().length > 0 && form.genreIdList.length > 0 && !trailerError;
+  const durationError = submitted ? checkDuration(form.duration) : undefined;
 
   return (
     <>
@@ -351,9 +363,12 @@ export default function AdminMoviesPage() {
             <form
               className="stack"
               style={{ gap: 14, flex: 1 }}
+              // Để lỗi hiện tại ô bằng tiếng Việt, không phải bong bóng của trình duyệt.
+              noValidate
               onSubmit={(event) => {
                 event.preventDefault();
-                if (canSave) save.mutate();
+                setSubmitted(true);
+                if (canSave && !checkDuration(form.duration)) save.mutate();
               }}
             >
               <Field label="Tên phim *">
@@ -366,12 +381,13 @@ export default function AdminMoviesPage() {
               </Field>
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-                <Field label="Thời lượng (phút) *" hint="Tối thiểu 15.">
+                <Field label="Thời lượng (phút) *" hint={`Tối thiểu ${MIN_DURATION}.`} error={durationError}>
                   <Input
                     small
                     type="number"
-                    min={15}
+                    min={MIN_DURATION}
                     value={form.duration}
+                    aria-invalid={durationError ? 'true' : undefined}
                     onChange={(event) => setForm({ ...form, duration: event.target.value })}
                   />
                 </Field>
