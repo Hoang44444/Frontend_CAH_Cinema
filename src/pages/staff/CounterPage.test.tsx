@@ -3,7 +3,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { bookingApi, cinemaApi, foodApi, seatApi, showtimeApi, staffApi, userApi } from '@/api/endpoints';
 import type { SeatDTO } from '@/api/types';
 import { ApiError, tokenStore } from '@/lib/http';
-import { isoDateTime } from '@/lib/format';
+import { isoDateTime, parseLocal } from '@/lib/format';
 import { counterHoldStore, seatHoldStore } from '@/store/seatHold';
 import { renderWithProviders } from '@/test/test-utils';
 import CounterPage from './CounterPage';
@@ -28,9 +28,19 @@ const makeSeat = (seatId: number, col: number, extra: Partial<SeatDTO> = {}): Se
   seatType: { seatTypeId: 1, typeName: 'NORMAL', priceMultiplier: 1 },
   isLocked: false, isSold: false, occupancyStatus: 'AVAILABLE', ...extra,
 });
-const show = (showtimeId: number, startTime: string) => ({
-  showtimeId, startTime, endTime: startTime, roomName: `Phòng ${showtimeId}`, format: '3D', basePrice: 100_000, status: 'AVAILABLE',
+/** Thứ Tư 12:00, trước mọi suất mặc định. */
+const NOW = new Date(2026, 11, 23, 12, 0);
+/** Mỗi suất dài 2 tiếng, nên ngừng nhận đặt vé sau giờ chiếu 45 phút. */
+const show = (showtimeId: number, startTime: string, status = 'AVAILABLE') => ({
+  showtimeId, startTime, endTime: isoDateTime(new Date(parseLocal(startTime)!.getTime() + 120 * 60_000)),
+  roomName: `Phòng ${showtimeId}`, format: '3D', basePrice: 100_000, status,
 });
+const schedule = (...showtimes: ReturnType<typeof show>[]) => [{ movie: { title: 'Phim A' }, showtimes }] as never;
+/** Suất 7 còn đúng 2 phút nữa là ngừng nhận đặt vé, suất 8 còn lâu. */
+const closingSoon = () => schedule(show(7, '2026-12-23T11:17:00'), show(8, '2026-12-23T15:00:00'));
+const CLOSED_TOAST = 'Suất 11:17 · Phim A đã ngừng bán vé. Ghế đã chọn được bỏ.';
+const passTime = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
+const stageTitle = () => document.querySelector('.counter-stage__head');
 const booking = (bookingId = 55) => ({
   bookingId, status: 'PENDING', expiresAt: isoDateTime(new Date(Date.now() + 15 * 60_000)),
   seatSubtotal: 118_000, foodSubtotal: 0, discountAmount: 0, lateDiscountAmount: 0, voucherDiscountAmount: 0, totalAmount: 118_000,
@@ -47,6 +57,8 @@ async function pick(name: string) {
 
 describe('CounterPage', () => {
   beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(NOW);
     tokenStore.set('access', 'refresh', staff);
     vi.mocked(userApi.me).mockResolvedValue({ user: staff } as never);
     vi.mocked(cinemaApi.list).mockResolvedValue([{ cinemaId: 1, name: 'Rạp 1' }] as never);
@@ -126,7 +138,6 @@ describe('CounterPage', () => {
   });
 
   it('hết 5 phút thì bỏ chọn, nhả ghế và báo', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
     renderWithProviders(<CounterPage />);
     await pick('B2');
     await act(async () => vi.advanceTimersByTimeAsync(5 * 60_000 + 1000));
@@ -227,7 +238,6 @@ describe('CounterPage', () => {
   });
 
   it('VNPay: hiện mã từ payUrl rồi báo khi khách đã trả', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.mocked(bookingApi.vnpayPay).mockResolvedValue({ payUrl: 'https://vnpay.test/pay?x=1' });
     renderWithProviders(<CounterPage />);
     await pick('B2');
@@ -264,5 +274,222 @@ describe('CounterPage', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Hiện mã' }));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('SĐT hoặc email sai định dạng thì báo ngay tại ô và không tạo đơn', async () => {
+    renderWithProviders(<CounterPage />);
+    await pick('B2');
+    const phone = screen.getByLabelText('Số điện thoại');
+    const email = screen.getByLabelText('Email nhận vé');
+    fireEvent.change(phone, { target: { value: '09abc' } });
+    fireEvent.change(email, { target: { value: 'khach@' } });
+    fireEvent.click(createButton());
+    expect(phone).toHaveAttribute('aria-invalid', 'true');
+    expect(phone).toHaveAccessibleDescription('Số điện thoại phải gồm 9–11 chữ số.');
+    expect(email).toHaveAttribute('aria-invalid', 'true');
+    expect(email).toHaveAccessibleDescription('Email không đúng định dạng.');
+    expect(staffApi.createBooking).not.toHaveBeenCalled();
+
+    // Sửa ô nào thì lỗi ô đó tự hết; còn một ô sai thì vẫn chưa gửi.
+    fireEvent.change(phone, { target: { value: '0901234567' } });
+    expect(phone).not.toHaveAttribute('aria-invalid');
+    expect(screen.queryByText('Số điện thoại phải gồm 9–11 chữ số.')).not.toBeInTheDocument();
+    fireEvent.click(createButton());
+    expect(email).toHaveFocus();
+    expect(staffApi.createBooking).not.toHaveBeenCalled();
+
+    fireEvent.change(email, { target: { value: 'khach@test.local' } });
+    expect(screen.queryByText('Email không đúng định dạng.')).not.toBeInTheDocument();
+    fireEvent.click(createButton());
+    await screen.findByText(/Đã thu 118.000đ/);
+    expect(staffApi.createBooking).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['bỏ trống', '', '', null],
+    ['chỉ có khoảng trắng', '   ', '   ', null],
+    ['SĐT có dấu cách, dấu chấm', ' 0901 234.567 ', '', '0901234567'],
+  ])('SĐT và email %s vẫn tạo được đơn', async (_, phone, email, sentPhone) => {
+    renderWithProviders(<CounterPage />);
+    await pick('B2');
+    fireEvent.change(screen.getByLabelText('Số điện thoại'), { target: { value: phone } });
+    fireEvent.change(screen.getByLabelText('Email nhận vé'), { target: { value: email } });
+    fireEvent.click(createButton());
+    await screen.findByText(/Đã thu 118.000đ/);
+    expect(staffApi.createBooking).toHaveBeenCalledWith(
+      expect.objectContaining({ contactPhone: sentPhone, contactEmail: null }),
+    );
+  });
+
+  it('ô khách vãng lai đang sai không chặn đơn của thành viên', async () => {
+    vi.mocked(staffApi.lookupCustomer).mockResolvedValue({
+      userId: 3, name: 'Thành Viên', email: 'tv@test.local', phone: '0900000000', rankLevel: 'GOLD',
+    } as never);
+    renderWithProviders(<CounterPage />);
+    await pick('B2');
+    fireEvent.change(screen.getByLabelText('Số điện thoại'), { target: { value: 'abc' } });
+    fireEvent.click(createButton());
+    fireEvent.click(screen.getByRole('tab', { name: 'Thành viên' }));
+    fireEvent.change(screen.getByLabelText('Email khách thành viên'), { target: { value: 'tv@test.local' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Tìm' }));
+    await screen.findByText('Thành Viên');
+    fireEvent.click(createButton());
+    await screen.findByText(/Đã thu 118.000đ/);
+    expect(staffApi.createBooking).toHaveBeenCalledWith(
+      expect.objectContaining({ customerType: 'REGISTERED', customerId: 3, contactPhone: '0900000000' }),
+    );
+  });
+
+  it('chỉ liệt kê suất còn nhận đặt vé và tự chọn suất sớm nhất trong số đó', async () => {
+    vi.mocked(showtimeApi.byCinema).mockResolvedValue(
+      schedule(
+        show(5, '2026-12-23T09:00:00'),
+        show(6, '2026-12-23T11:00:00'),
+        show(7, '2026-12-23T11:30:00'),
+        show(8, '2026-12-23T15:00:00', 'CANCELLED'),
+        show(9, '2026-12-23T17:00:00'),
+      ),
+    );
+    renderWithProviders(<CounterPage />);
+    await pick('B2');
+    expect(seatApi.preLock).toHaveBeenLastCalledWith(7, [1]);
+    expect(screen.getAllByTestId(/^showtime-/).map((row) => row.dataset.testid)).toEqual(['showtime-7', 'showtime-9']);
+    expect(screen.queryByText('AVAILABLE')).not.toBeInTheDocument();
+  });
+
+  it('mọi suất đã ngừng bán thì báo rõ, không chọn suất nào', async () => {
+    vi.mocked(showtimeApi.byCinema).mockResolvedValue(schedule(show(5, '2026-12-23T09:00:00')));
+    renderWithProviders(<CounterPage />);
+    expect(await screen.findByText('Đã ngừng bán vé hôm nay')).toBeInTheDocument();
+    expect(screen.getByText('Chọn một suất')).toBeInTheDocument();
+    expect(seatApi.byShowtime).not.toHaveBeenCalled();
+  });
+
+  it('ngày không có suất thì báo là không có suất', async () => {
+    vi.mocked(showtimeApi.byCinema).mockResolvedValue([]);
+    renderWithProviders(<CounterPage />);
+    await waitFor(() => expect(showtimeApi.byCinema).toHaveBeenLastCalledWith(1, '2026-12-23'));
+    await waitFor(() => expect(screen.getByText('Không có suất hôm nay')).toBeInTheDocument());
+    expect(screen.queryByText('Đã ngừng bán vé hôm nay')).not.toBeInTheDocument();
+  });
+
+  it('suất đang chọn hết hạn thì nhả ghế, báo một lần và chuyển sang suất kế', async () => {
+    vi.mocked(showtimeApi.byCinema).mockResolvedValue(closingSoon());
+    renderWithProviders(<CounterPage />);
+    await pick('B2');
+    await passTime(2 * 60_000 + 1000);
+    expect(screen.queryByTestId('showtime-7')).not.toBeInTheDocument();
+    expect(screen.getByTestId('showtime-8')).toHaveAttribute('data-active', 'true');
+    expect(seatApi.unlock).toHaveBeenCalledWith(1, 7);
+    expect(createButton()).toBeDisabled();
+    expect(screen.getAllByText(CLOSED_TOAST)).toHaveLength(1);
+    await passTime(1000);
+    expect(screen.getAllByText(CLOSED_TOAST)).toHaveLength(1);
+  });
+
+  it('quay lại tab sau khi suất đã hết hạn thì danh sách cập nhật ngay, không báo nếu chưa chọn ghế', async () => {
+    vi.mocked(showtimeApi.byCinema).mockResolvedValue(closingSoon());
+    renderWithProviders(<CounterPage />);
+    await screen.findByTestId('showtime-7');
+    // Máy ngủ: đồng hồ nhảy qua mốc mà hẹn giờ chưa kịp chạy.
+    vi.setSystemTime(new Date(2026, 11, 23, 12, 30));
+    fireEvent(document, new Event('visibilitychange'));
+    await waitFor(() => expect(screen.queryByTestId('showtime-7')).not.toBeInTheDocument());
+    expect(screen.getByTestId('showtime-8')).toHaveAttribute('data-active', 'true');
+    expect(screen.queryByText(/đã ngừng bán vé/)).not.toBeInTheDocument();
+  });
+
+  it('máy chủ đổi trạng thái suất thì danh sách tự cập nhật', async () => {
+    renderWithProviders(<CounterPage />);
+    await screen.findByTestId('showtime-7');
+    vi.mocked(showtimeApi.byCinema).mockResolvedValue(
+      schedule(show(7, '2026-12-23T13:00:00', 'CANCELLED'), show(8, '2026-12-23T15:00:00')),
+    );
+    await passTime(61_000);
+    await waitFor(() => expect(screen.queryByTestId('showtime-7')).not.toBeInTheDocument());
+    expect(screen.getByTestId('showtime-8')).toHaveAttribute('data-active', 'true');
+  });
+
+  it('suất hết hạn lúc đang tạo đơn thì giữ nguyên suất tới khi thu xong', async () => {
+    vi.mocked(showtimeApi.byCinema).mockResolvedValue(closingSoon());
+    let created: () => void = () => {};
+    vi.mocked(staffApi.createBooking).mockReturnValueOnce(
+      new Promise((resolve) => { created = () => resolve(booking() as never); }),
+    );
+    renderWithProviders(<CounterPage />);
+    await pick('B2');
+    fireEvent.click(createButton());
+    await passTime(2 * 60_000 + 1000);
+    expect(screen.queryByTestId('showtime-7')).not.toBeInTheDocument();
+    expect(stageTitle()).toHaveTextContent('Phòng 7 · 11:17 – 13:17');
+    expect(due()).toHaveTextContent('118.000đ');
+    await act(async () => created());
+    await screen.findByText(/Đã thu 118.000đ/);
+    expect(seatApi.unlock).not.toHaveBeenCalled();
+    expect(screen.queryByText(CLOSED_TOAST)).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId('showtime-8')).toHaveAttribute('data-active', 'true'));
+  });
+
+  it('đơn thu tiền dở vẫn còn nguyên khi suất hết hạn, kể cả sau khi tải lại trang', async () => {
+    vi.mocked(showtimeApi.byCinema).mockResolvedValue(closingSoon());
+    vi.mocked(staffApi.confirmPayment).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    const view = renderWithProviders(<CounterPage />);
+    await pick('B2');
+    fireEvent.click(createButton());
+    await screen.findByText(/Đơn #55 đã tạo nhưng chưa ghi nhận/);
+
+    const unchanged = () => {
+      expect(screen.queryByTestId('showtime-7')).not.toBeInTheDocument();
+      expect(stageTitle()).toHaveTextContent('Phim A · 3D');
+      expect(stageTitle()).toHaveTextContent('Phòng 7 · 11:17 – 13:17');
+      expect(screen.getByText('Ghế B2')).toBeInTheDocument();
+      expect(due()).toHaveTextContent('118.000đ');
+      expect(createButton()).toBeEnabled();
+    };
+    await passTime(2 * 60_000 + 1000);
+    unchanged();
+
+    view.unmount();
+    renderWithProviders(<CounterPage />);
+    await screen.findByTestId('showtime-8');
+    unchanged();
+
+    fireEvent.click(createButton());
+    await screen.findByText(/Đã thu 118.000đ/);
+    expect(staffApi.createBooking).toHaveBeenCalledTimes(1);
+    expect(seatApi.unlock).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByTestId('showtime-8')).toHaveAttribute('data-active', 'true'));
+  });
+
+  it('máy chủ không còn trả suất của đơn thu dở thì vẫn hiện đúng suất đó', async () => {
+    vi.mocked(staffApi.confirmPayment).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    const view = renderWithProviders(<CounterPage />);
+    await pick('B2');
+    fireEvent.click(createButton());
+    await screen.findByText(/Đơn #55 đã tạo nhưng chưa ghi nhận/);
+    view.unmount();
+
+    vi.mocked(showtimeApi.byCinema).mockResolvedValue(schedule(show(8, '2026-12-23T15:00:00')));
+    renderWithProviders(<CounterPage />);
+    await screen.findByTestId('showtime-8');
+    expect(stageTitle()).toHaveTextContent('Phòng 7 · 13:00 – 15:00');
+    expect(due()).toHaveTextContent('118.000đ');
+    fireEvent.click(createButton());
+    await screen.findByText(/Đã thu 118.000đ/);
+  });
+
+  it('suất ngừng bán không làm mất đơn đang chờ quét mã', async () => {
+    vi.mocked(showtimeApi.byCinema).mockResolvedValue(closingSoon());
+    vi.mocked(bookingApi.vnpayPay).mockResolvedValue({ payUrl: 'https://vnpay.test/pay' });
+    renderWithProviders(<CounterPage />);
+    await pick('B2');
+    fireEvent.click(screen.getByRole('button', { name: 'VNPay QR' }));
+    fireEvent.click(createButton());
+    expect(await screen.findByTitle('Mã thanh toán VNPay cho đơn #55')).toBeInTheDocument();
+    await passTime(2 * 60_000 + 1000);
+    expect(screen.queryByTestId('showtime-7')).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toHaveTextContent('118.000đ');
+    expect(screen.getByText(/Đơn #55 .* chờ khách trả/)).toBeInTheDocument();
+    expect(seatApi.unlock).not.toHaveBeenCalled();
   });
 });
