@@ -406,6 +406,76 @@
   min-width: 0;
 }
 
+/* Below 1080px the panes stack in DOM order and the page scrolls. The 3-column counter
+   needs 260 + 340 + 472px (an 8-seat row and its padding) to show a seat map. */
+@media (max-width: 1079.98px) {
+  /* Not sticky here: a two-row bar would hide whatever scrolls under it. */
+  .staff-topbar {
+    position: static;
+    height: auto;
+    flex-wrap: wrap;
+    padding: 10px 16px;
+    gap: 8px 12px;
+  }
+
+  .staff-topbar__left {
+    display: contents;
+  }
+
+  .staff-topbar__right {
+    margin-left: auto;
+    gap: 10px;
+  }
+
+  .staff-tabs {
+    order: 1;
+    flex-basis: 100%;
+  }
+
+  .staff-tabs__item {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 9px 6px;
+  }
+
+  .staff-counter {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+  }
+
+  .staff-two {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+
+  .staff-pane-left {
+    border-right: none;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .staff-pane-right {
+    border-left: none;
+    border-top: 1px solid var(--line);
+  }
+}
+
+@media (max-width: 480px) {
+  /* Date and time: the phone already shows them. */
+  .staff-topbar__right > span:first-child {
+    display: none;
+  }
+}
+
+@media (max-width: 360px) {
+  /* Keeps "Đăng xuất" on the same row as the logo. */
+  .staff-topbar__right > .avatar {
+    display: none;
+  }
+}
+
 /* ---------- Access denied / role guard ---------- */
 
 .guard {
