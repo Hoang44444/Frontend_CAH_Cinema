@@ -3,7 +3,7 @@
 | Tầng | Lệnh | Cần gì | Chạy ở đâu |
 |---|---|---|---|
 | Mock | `npm run test:ui` | Không cần backend, API giả bằng `page.route` | Mỗi PR |
-| E2E | `npm run test:e2e` | Stack E2E đang chạy | Hằng đêm, chạy tay |
+| E2E | `npm run test:e2e` | Stack E2E đang chạy | Chạy tay |
 | Smoke | `npm run test:smoke` | Mạng, chỉ đọc site thật | Sau mỗi lần deploy |
 
 Lần đầu trên máy mới: `npx playwright install chromium`.
@@ -41,6 +41,4 @@ Các test dùng `test.fail()` đang ghi nhận lỗi thật của app. Khi sửa
 
 | Test | Lỗi |
 |---|---|
-| `PAY-03` | Có `vnp_ResponseCode=00` trên URL là báo thành công dù booking còn PENDING |
-| `PAY-04` | `GET /bookings/{id}` lỗi thì vẫn quay "Đang xác nhận thanh toán" |
 | `TIX-09` | Vé đã hủy biến mất khỏi "Vé của tôi" |

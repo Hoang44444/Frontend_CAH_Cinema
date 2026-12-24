@@ -3,7 +3,7 @@ import { screen, waitFor, fireEvent } from '@testing-library/react';
 import { renderWithProviders } from '@/test/test-utils';
 import PaymentResultPage from './PaymentResultPage';
 import { bookingApi, userApi } from '@/api/endpoints';
-import { tokenStore } from '@/lib/http';
+import { ApiError, tokenStore } from '@/lib/http';
 import { pendingPaymentStore } from '@/store/pendingPayment';
 
 vi.mock('@/api/endpoints', () => ({
@@ -200,6 +200,61 @@ describe('PaymentResultPage (Màn hình kết quả thanh toán)', () => {
     expect(
       screen.getAllByText(/Khách hàng đã hủy giao dịch thanh toán/i).length,
     ).toBeGreaterThanOrEqual(1);
+  });
+
+  it.each([
+    ['VNPay', '/payment/result?bookingId=42&vnp_ResponseCode=00&vnp_TxnRef=BK42-1'],
+    ['MoMo', '/payment/result?orderId=BK42-1&partnerCode=MOMO&resultCode=0'],
+  ])('không báo thành công theo mã %s trên URL khi booking còn PENDING', async (_gateway, url) => {
+    vi.mocked(bookingApi.status).mockResolvedValue({ bookingId: 42, status: 'PENDING' });
+
+    renderWithProviders(<PaymentResultPage />, { initialEntries: [url] });
+
+    expect(await screen.findByText('Avengers: Secret Wars')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Đang xác nhận thanh toán' })).toBeInTheDocument();
+    expect(screen.queryByText('Thanh toán thành công')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /In thông tin vé/i })).not.toBeInTheDocument();
+  });
+
+  it('không báo thành công theo mã trên URL khi booking đã hết hạn', async () => {
+    vi.mocked(bookingApi.status).mockResolvedValue({ bookingId: 42, status: 'EXPIRED' });
+
+    renderWithProviders(<PaymentResultPage />, {
+      initialEntries: ['/payment/result?bookingId=42&vnp_ResponseCode=00'],
+    });
+
+    expect(await screen.findByRole('heading', { name: 'Booking đã hết hạn' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /In thông tin vé/i })).not.toBeInTheDocument();
+  });
+
+  it('không xem được booking (403) thì báo lỗi, ngừng tự tải và không mời đặt vé khác', async () => {
+    vi.mocked(bookingApi.status).mockRejectedValue(new ApiError(403, 'Không có quyền', 'ACCESS_DENIED', null));
+
+    renderWithProviders(<PaymentResultPage />, {
+      initialEntries: ['/payment/result?bookingId=42&vnp_ResponseCode=00'],
+    });
+
+    expect(await screen.findByRole('heading', { name: 'Chưa kiểm tra được thanh toán' })).toBeInTheDocument();
+    expect(screen.getByText(/không có trong tài khoản đang đăng nhập/)).toBeInTheDocument();
+    expect(screen.queryByText('Đang xác nhận thanh toán')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Đặt lại vé khác' })).not.toBeInTheDocument();
+
+    const calls = vi.mocked(bookingApi.status).mock.calls.length;
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    expect(bookingApi.status).toHaveBeenCalledTimes(calls);
+  });
+
+  it('lỗi máy chủ thì tự thử lại và hiện kết quả khi tải được', async () => {
+    vi.mocked(bookingApi.status).mockRejectedValueOnce(new ApiError(500, 'Lỗi hệ thống', null, null));
+
+    renderWithProviders(<PaymentResultPage />, {
+      initialEntries: ['/payment/result?bookingId=42'],
+    });
+
+    expect(await screen.findByRole('heading', { name: 'Chưa kiểm tra được thanh toán' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Thanh toán thành công' }, { timeout: 3000 }),
+    ).toBeInTheDocument();
   });
 
   it('hiển thị trạng thái đang xử lý (PENDING) khi đang chờ IPN', async () => {
