@@ -426,15 +426,35 @@
 
 /* ---------- Toast ---------- */
 
+/* Top centre, under the sticky top bar: primary actions live at the bottom (counter,
+   forms, checkout) and at the right end of the admin top bar. */
 .toast-host {
   position: fixed;
-  right: 24px;
-  bottom: 24px;
+  top: calc(var(--header-h) + 12px);
+  left: 16px;
+  right: 16px;
+  margin: 0 auto;
+  width: fit-content;
+  max-width: 380px;
   display: flex;
   flex-direction: column;
   gap: 10px;
   z-index: 200;
-  max-width: 380px;
+  /* Only the toasts themselves take clicks, never the gaps between them. */
+  pointer-events: none;
+}
+
+/* A dialog's close button sits where the toast would be. Wide screens have room beside
+   the dialog (the widest is 560px), so go there for as long as it is open. */
+@media (min-width: 1100px) {
+  body:has(.modal__scrim) .toast-host {
+    top: auto;
+    bottom: 16px;
+    left: auto;
+    right: 16px;
+    margin: 0;
+    max-width: min(380px, 50vw - 300px);
+  }
 }
 
 .toast {
@@ -449,6 +469,7 @@
   line-height: 1.45;
   box-shadow: var(--shadow-modal);
   animation: toast-in 0.18s ease;
+  pointer-events: auto;
 }
 
 .toast--error {
@@ -469,7 +490,13 @@
 @keyframes toast-in {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(-8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    animation: none;
   }
 }
 
