@@ -1,57 +1,60 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { useMutation } from '@tanstack/react-query';
+import { useCallback, useRef, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { staffApi } from '@/api/endpoints';
-import type { CancellationQuoteDTO, RefundStatus } from '@/api/types';
+import type { CancellationQuoteDTO, RefundStatus, StaffRefundDTO } from '@/api/types';
 import {
   Button,
   Card,
   EmptyState,
+  ErrorState,
   Input,
+  Loading,
   Modal,
   StatusBadge,
   describeError,
 } from '@/components/ui';
 import { hhmm, percent, vnd } from '@/lib/format';
 import { ApiError } from '@/lib/http';
+import { useAuth } from '@/store/auth';
 import { useToast } from '@/store/toast';
 import './staff.css';
 
 /**
- * A refund the counter is working on.
- *
- * The backend exposes no "list refunds" endpoint — only
- * POST /staff/refunds/{id}/claim and .../confirm-cash-payout by id — so this
- * queue holds the refunds raised or opened at this terminal and survives a
- * reload via sessionStorage. Nothing here is invented: every row comes from a
- * real cancel response or an id the staff member typed in.
+ * A refund as the table and the detail panel show it. Rows come from
+ * GET /staff/refunds; the same shape also keeps what this terminal was just told
+ * by cancel / claim / payout, so it can be shown before the list catches up, when
+ * the list is unreachable, or after a paid refund has left the list.
  */
-interface RefundRow {
+interface RefundView {
   refundId: number;
   bookingId: number;
   amount: number;
   status: RefundStatus;
-  customer: string;
-  reason: string;
+  cause: string | null;
+  customerName: string | null;
+  actorStaffId: number | null;
+  actorStaffName: string | null;
+  /** Cash was handed over at this terminal. */
+  paidHere?: boolean;
 }
 
-const QUEUE_KEY = 'cah.staffRefundQueue';
+const REFUNDS_KEY = ['staff', 'refunds'];
 
-function loadQueue(): RefundRow[] {
-  try {
-    const raw = sessionStorage.getItem(QUEUE_KEY);
-    return raw ? (JSON.parse(raw) as RefundRow[]) : [];
-  } catch {
-    return [];
-  }
-}
+const CAUSE_LABEL: Record<string, string> = {
+  CUSTOMER_CANCELLED: 'Khách hủy vé',
+  SHOWTIME_CANCELLED: 'Suất chiếu bị hủy',
+  EXPIRED_LATE_PAYMENT: 'Thanh toán sau khi đơn hết hạn',
+  DUPLICATE_CHARGE: 'Khách bị trừ tiền hai lần',
+  SEAT_ALLOCATION_FAILED: 'Không xếp được ghế',
+  MANUAL_STAFF: 'Nhân viên tạo',
+  /** Local only: cancelled here, before the list says why. */
+  COUNTER: 'Hủy tại quầy',
+};
 
-function saveQueue(rows: RefundRow[]) {
-  try {
-    sessionStorage.setItem(QUEUE_KEY, JSON.stringify(rows));
-  } catch {
-    // Non-fatal: the queue just won't survive a reload.
-  }
-}
+const causeLabel = (cause: string | null) => CAUSE_LABEL[cause ?? ''] ?? 'Lý do khác';
+
+const isListed = (status: RefundStatus): status is StaffRefundDTO['status'] =>
+  status === 'REQUESTED' || status === 'PROCESSING';
 
 const STEPS: Array<{ label: string; reached: (status: RefundStatus) => boolean }> = [
   { label: 'Yêu cầu hoàn tiền', reached: () => true },
@@ -65,9 +68,12 @@ const STEPS: Array<{ label: string; reached: (status: RefundStatus) => boolean }
 /** 4c — cancel a counter booking and pay the refund out in cash. */
 export default function RefundsPage() {
   const toast = useToast();
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
 
-  const [queue, setQueue] = useState<RefundRow[]>(() => loadQueue());
+  // Never picked automatically: a selection that moves by itself can pay the wrong refund.
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [own, setOwn] = useState<Record<number, RefundView>>({});
 
   const [bookingInput, setBookingInput] = useState('');
   const [refundInput, setRefundInput] = useState('');
@@ -82,23 +88,54 @@ export default function RefundsPage() {
     if (!cancelSent.current) setConfirming(null);
   }, []);
 
-  useEffect(() => saveQueue(queue), [queue]);
+  const list = useQuery({
+    queryKey: REFUNDS_KEY,
+    queryFn: () => staffApi.listRefunds(),
+    refetchInterval: 15_000,
+    staleTime: 0,
+  });
 
-  useEffect(() => {
-    if (selectedId === null && queue.length) setSelectedId(queue[0].refundId);
-  }, [queue, selectedId]);
+  const rows: RefundView[] = (list.data ?? []).filter((row) => own[row.refundId]?.status !== 'SUCCEEDED');
+  const known = selectedId === null ? undefined : own[selectedId];
+  // A paid refund stays on screen; a pending one missing from a loaded list is no longer pending.
+  const selected =
+    known?.status === 'SUCCEEDED'
+      ? known
+      : (rows.find((row) => row.refundId === selectedId) ??
+        (known && (!list.data || !isListed(known.status)) ? known : null));
 
-  const selected = queue.find((row) => row.refundId === selectedId) ?? null;
+  /** Who else is handling a refund, or null when this user may act on it. */
+  const takenBy = (row: RefundView) =>
+    row.status === 'PROCESSING' && row.actorStaffId != null && row.actorStaffId !== user?.userId
+      ? (row.actorStaffName ?? 'Nhân viên khác')
+      : null;
 
-  function upsert(row: RefundRow) {
-    setQueue((current) => {
-      const existing = current.findIndex((item) => item.refundId === row.refundId);
-      if (existing === -1) return [row, ...current];
-      const copy = [...current];
-      copy[existing] = { ...copy[existing], ...row };
-      return copy;
+  const refreshList = () => void queryClient.invalidateQueries({ queryKey: REFUNDS_KEY });
+
+  const findKnown = (refundId: number): RefundView | undefined =>
+    queryClient.getQueryData<StaffRefundDTO[]>(REFUNDS_KEY)?.find((row) => row.refundId === refundId) ??
+    own[refundId];
+
+  /** Applies what the server just answered, without waiting for the next refresh. */
+  async function remember(next: RefundView) {
+    // A refresh sent before this answer would put the old state back.
+    await queryClient.cancelQueries({ queryKey: REFUNDS_KEY });
+    queryClient.setQueryData<StaffRefundDTO[]>(REFUNDS_KEY, (data) => {
+      if (!data) return data;
+      const { status } = next;
+      if (!isListed(status)) return data.filter((row) => row.refundId !== next.refundId);
+      const old = data.find((row) => row.refundId === next.refundId);
+      const row: StaffRefundDTO = {
+        claimedAt: null,
+        createdAt: '',
+        ...old,
+        ...next,
+        status,
+        cause: next.cause ?? '',
+      };
+      return old ? data.map((item) => (item === old ? row : item)) : [row, ...data];
     });
-    setSelectedId(row.refundId);
+    setOwn((current) => ({ ...current, [next.refundId]: next }));
   }
 
   /** Step 1: quote the cancellation for a booking code. */
@@ -121,23 +158,26 @@ export default function RefundsPage() {
         quoteToken: payload.quoteToken,
         reason: 'Hủy tại quầy',
       }),
-    onSuccess: (result) => {
-      setConfirming(null);
-      setQuote(null);
-      setBookingInput('');
+    onSuccess: async (result) => {
       if (result.refundId && result.refundStatus) {
-        upsert({
+        await remember({
           refundId: result.refundId,
           bookingId: result.bookingId,
           amount: Number(result.refundAmount ?? 0),
           status: result.refundStatus,
-          customer: `Booking #${result.bookingId}`,
-          reason: 'Hủy tại quầy',
+          cause: 'COUNTER',
+          customerName: null,
+          actorStaffId: null,
+          actorStaffName: null,
         });
+        setSelectedId(result.refundId);
         toast.success(`Đã hủy booking. Yêu cầu hoàn tiền #${result.refundId} đã được tạo.`);
       } else {
         toast.success('Đã hủy booking. Không có khoản nào cần hoàn tiền.');
       }
+      setConfirming(null);
+      setQuote(null);
+      setBookingInput('');
     },
     onError: (error) => {
       setConfirming(null);
@@ -150,6 +190,7 @@ export default function RefundsPage() {
     },
     onSettled: () => {
       cancelSent.current = false;
+      refreshList();
     },
   });
 
@@ -161,35 +202,47 @@ export default function RefundsPage() {
 
   /** Atomic claim: only one staff member can own a refund. */
   const claim = useMutation({
-    mutationFn: (refundId: number) => staffApi.claimRefund(refundId),
-    onSuccess: (result) => {
-      upsert({
+    // `from` is what was selected when asked, so a late answer never pulls the panel away.
+    mutationFn: ({ refundId }: { refundId: number; from: number | null }) => staffApi.claimRefund(refundId),
+    onSuccess: async (result, { from }) => {
+      const before = findKnown(result.refundId);
+      await remember({
         refundId: result.refundId,
         bookingId: result.bookingId,
         amount: Number(result.amount),
         status: result.status,
-        customer: `Booking #${result.bookingId}`,
-        reason: selected?.reason ?? 'Hoàn tiền mặt',
+        cause: before?.cause ?? null,
+        customerName: before?.customerName ?? null,
+        actorStaffId: result.actorStaffId,
+        actorStaffName: result.actorStaffId === user?.userId ? (user?.name ?? null) : null,
       });
+      setSelectedId((current) => (current === from ? result.refundId : current));
       toast.success(result.message ?? 'Đã nhận xử lý yêu cầu hoàn tiền.');
     },
+    // A failure often means someone else claimed it, so refresh either way.
     onError: (error) => toast.error(error),
+    onSettled: refreshList,
   });
 
   const payout = useMutation({
     mutationFn: (refundId: number) => staffApi.confirmCashPayout(refundId),
-    onSuccess: (result) => {
-      upsert({
+    onSuccess: async (result) => {
+      const before = findKnown(result.refundId);
+      await remember({
         refundId: result.refundId,
         bookingId: result.bookingId,
         amount: Number(result.amount),
         status: result.status,
-        customer: `Booking #${result.bookingId}`,
-        reason: selected?.reason ?? 'Hoàn tiền mặt',
+        cause: before?.cause ?? null,
+        customerName: before?.customerName ?? null,
+        actorStaffId: result.actorStaffId,
+        actorStaffName: before?.actorStaffName ?? null,
+        paidHere: result.status === 'SUCCEEDED',
       });
       toast.success(result.message ?? 'Đã xác nhận chi tiền mặt cho khách.');
     },
     onError: (error) => toast.error(error),
+    onSettled: refreshList,
   });
 
   return (
@@ -282,22 +335,45 @@ export default function RefundsPage() {
         </Card>
 
         {/* Work queue */}
+        {list.data && list.isError && (
+          <div className="callout callout--notice row-between" style={{ gap: 12 }} role="alert">
+            <span>Chưa làm mới được danh sách, đang hiện dữ liệu cũ.</span>
+            <Button variant="outline" size="xs" onClick={() => void list.refetch()}>
+              Thử lại
+            </Button>
+          </div>
+        )}
+
         <div className="table">
           <div className="table__head" style={{ gridTemplateColumns: '110px 1.4fr 1fr 110px 140px' }}>
-            <span>REFUND</span>
+            <span>MÃ HOÀN</span>
             <span>KHÁCH · BOOKING</span>
             <span>LÝ DO</span>
             <span style={{ textAlign: 'right' }}>SỐ TIỀN</span>
             <span>TRẠNG THÁI</span>
           </div>
 
-          {queue.length === 0 ? (
+          {!list.data ? (
+            // errorUpdateCount, not isError: each poll would otherwise flash the spinner again.
+            list.errorUpdateCount === 0 ? (
+              <Loading inline label="Đang tải yêu cầu hoàn tiền…" />
+            ) : (
+              <ErrorState
+                error={
+                  new Error(
+                    'Không tải được danh sách yêu cầu hoàn tiền. Vẫn nhận xử lý được bằng mã hoàn tiền ở cột bên phải.',
+                  )
+                }
+                onRetry={() => void list.refetch()}
+              />
+            )
+          ) : rows.length === 0 ? (
             <EmptyState
-              title="Chưa có yêu cầu nào ở quầy này"
-              description="Backend chưa có endpoint liệt kê refund. Hủy một booking ở trên, hoặc mở trực tiếp một refund bằng mã ở cột bên phải."
+              title="Chưa có yêu cầu hoàn tiền nào đang chờ"
+              description="Yêu cầu mới sẽ tự hiện ở đây."
             />
           ) : (
-            queue.map((row) => (
+            rows.map((row) => (
               <button
                 type="button"
                 key={row.refundId}
@@ -310,16 +386,19 @@ export default function RefundsPage() {
                   RF-{row.refundId}
                 </span>
                 <div className="stack" style={{ gap: 2, minWidth: 0, textAlign: 'left' }}>
-                  <span style={{ fontWeight: 600 }}>{row.customer}</span>
+                  <span style={{ fontWeight: 600 }}>{row.customerName ?? `Booking #${row.bookingId}`}</span>
                   <span style={{ fontSize: 11, color: 'var(--ink-4)' }}>#BK-{row.bookingId}</span>
                 </div>
-                <span style={{ color: 'var(--ink-3)' }}>{row.reason}</span>
+                <span style={{ color: 'var(--ink-3)' }}>{causeLabel(row.cause)}</span>
                 <span className="mono" style={{ textAlign: 'right', fontWeight: 700 }}>
                   {vnd(row.amount)}
                 </span>
-                <span style={{ justifySelf: 'start' }}>
+                <div className="stack" style={{ gap: 2, justifySelf: 'start', alignItems: 'flex-start' }}>
                   <StatusBadge status={row.status} />
-                </span>
+                  {takenBy(row) && (
+                    <span style={{ fontSize: 11, color: 'var(--ink-4)' }}>{takenBy(row)} đang xử lý</span>
+                  )}
+                </div>
               </button>
             ))
           )}
@@ -329,26 +408,25 @@ export default function RefundsPage() {
       {/* ---- Detail / actions ---- */}
       <aside className="staff-pane-right">
         <div className="stack" style={{ gap: 8 }}>
-          <span className="kicker">MỞ MỘT REFUND THEO MÃ</span>
+          <span className="kicker">MỞ YÊU CẦU HOÀN TIỀN THEO MÃ</span>
           <form
             style={{ display: 'flex', gap: 8 }}
             onSubmit={(event) => {
               event.preventDefault();
               const id = Number(refundInput.replace(/\D/g, ''));
               if (!Number.isFinite(id) || id <= 0) return;
-              // Claiming is the only read-ish entry point: it returns the
-              // refund's amount, booking and status in one call.
-              claim.mutate(id);
+              // Claiming returns amount, booking and status, so it works without the list.
+              claim.mutate({ refundId: id, from: selectedId });
               setRefundInput('');
             }}
           >
             <Input
               small
               inputMode="numeric"
-              placeholder="Mã refund"
+              placeholder="Mã hoàn tiền"
               value={refundInput}
               onChange={(event) => setRefundInput(event.target.value)}
-              aria-label="Mã refund"
+              aria-label="Mã hoàn tiền"
             />
             <Button type="submit" variant="outline" size="xs" style={{ height: 42 }} loading={claim.isPending}>
               Nhận xử lý
@@ -359,7 +437,14 @@ export default function RefundsPage() {
         <div className="divider" />
 
         {!selected ? (
-          <EmptyState title="Chọn một yêu cầu" description="Bấm vào một dòng ở bảng bên trái." />
+          selectedId !== null && list.data ? (
+            <EmptyState
+              title={`Yêu cầu RF-${selectedId} không còn chờ xử lý`}
+              description="Có thể đã được chi ở quầy khác. Kiểm tra lại trước khi đưa tiền cho khách."
+            />
+          ) : (
+            <EmptyState title="Chọn một yêu cầu" description="Bấm vào một dòng ở bảng bên trái." />
+          )
         ) : (
           <>
             <div className="stack" style={{ gap: 4 }}>
@@ -367,14 +452,17 @@ export default function RefundsPage() {
                 RF-{selected.refundId} · #BK-{selected.bookingId}
               </span>
               <span className="display" style={{ fontSize: 34 }}>
-                {selected.customer}
+                {selected.customerName ?? `Booking #${selected.bookingId}`}
+              </span>
+              <span style={{ alignSelf: 'flex-start' }}>
+                <StatusBadge status={selected.status} />
               </span>
             </div>
 
             <div className="quote">
               <div className="quote__row">
                 <span style={{ color: 'var(--ink-4)' }}>Lý do</span>
-                <span>{selected.reason}</span>
+                <span>{causeLabel(selected.cause)}</span>
               </div>
               <div className="divider" />
               <div className="quote__row" style={{ alignItems: 'baseline' }}>
@@ -403,28 +491,45 @@ export default function RefundsPage() {
               Mỗi yêu cầu chỉ một nhân viên được nhận xử lý. Chỉ bấm xác nhận sau khi đã đưa tiền cho khách.
             </span>
 
-            {selected.status === 'REQUESTED' && (
+            {takenBy(selected) && (
+              <div className="callout callout--notice">
+                {takenBy(selected)} đang xử lý yêu cầu này. Không chi tiền ở quầy này.
+              </div>
+            )}
+
+            {/* Keyed by refund, so focus never carries over to another refund's button. */}
+            {(selected.status === 'REQUESTED' ||
+              (selected.status === 'PROCESSING' && selected.actorStaffId == null)) && (
               <Button
+                key={`claim-${selected.refundId}`}
                 size="md"
                 block
                 style={{ height: 52, borderRadius: 12 }}
                 loading={claim.isPending}
-                onClick={() => claim.mutate(selected.refundId)}
+                onClick={() => claim.mutate({ refundId: selected.refundId, from: selectedId })}
               >
                 Nhận xử lý
               </Button>
             )}
 
-            {selected.status === 'PROCESSING' && (
+            {selected.status === 'PROCESSING' && selected.actorStaffId != null && !takenBy(selected) && (
               <Button
+                key={`pay-${selected.refundId}`}
                 size="md"
                 block
                 style={{ height: 52, borderRadius: 12 }}
                 loading={payout.isPending}
+                disabled={claim.isPending}
                 onClick={() => payout.mutate(selected.refundId)}
               >
                 Xác nhận đã chi tiền mặt
               </Button>
+            )}
+
+            {selected.paidHere && (
+              <div className="callout callout--notice" role="status">
+                Đã chi {vnd(selected.amount)} tiền mặt cho yêu cầu RF-{selected.refundId}.
+              </div>
             )}
 
             {selected.status === 'SUCCEEDED' && (
@@ -437,8 +542,7 @@ export default function RefundsPage() {
               selected.status === 'UNKNOWN' ||
               selected.status === 'REVIEW_REQUIRED') && (
               <div className="callout callout--danger">
-                Trạng thái <span className="mono">{selected.status}</span> cần đối soát thủ công — chuyển cho
-                admin xử lý ở trang Đối soát.
+                Yêu cầu này cần đối soát thủ công — chuyển cho admin xử lý ở trang Đối soát.
               </div>
             )}
           </>
