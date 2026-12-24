@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { cinemaApi, movieApi, promotionApi } from '@/api/endpoints';
 import type { MovieSummaryDTO } from '@/api/types';
+import { CHRISTMAS, ChristmasScene, PosterSnow } from '@/components/seasonal/Christmas';
 import { Button, EmptyState, ErrorState, RatingBadge, Skeleton } from '@/components/ui';
 import { addDays, ddmm, ddmmyyyy, duration, isoDate, startOfToday } from '@/lib/format';
 import { posterTint } from '@/lib/palette';
@@ -149,7 +150,11 @@ export default function HomePage() {
   return (
     <>
       {/* Hero built from the first now-showing title */}
-      <section className="hero" style={{ backgroundColor: posterTint(hero?.movieId ?? 0) }}>
+      <section
+        className={`hero${CHRISTMAS ? ' xmas-night hero--xmas' : ''}`}
+        style={CHRISTMAS ? undefined : { backgroundColor: posterTint(hero?.movieId ?? 0) }}
+      >
+        {CHRISTMAS && <ChristmasScene />}
         <div className="hero__body">
           {featured.isLoading ? (
             <>
@@ -193,13 +198,16 @@ export default function HomePage() {
           )}
         </div>
         <div className="hero__poster-wrap">
-          {hero?.posterUrl ? (
-            <img src={hero.posterUrl} alt={hero.title} className="hero__poster" style={{ objectFit: 'cover' }} />
-          ) : (
-            <div className="hero__poster poster-ph" style={{ background: 'rgba(0,0,0,0.07)' }}>
-              poster 2:3
-            </div>
-          )}
+          <div className={CHRISTMAS ? 'xmas-poster' : undefined}>
+            {hero?.posterUrl ? (
+              <img src={hero.posterUrl} alt={hero.title} className="hero__poster" style={{ objectFit: 'cover' }} />
+            ) : (
+              <div className="hero__poster poster-ph" style={{ background: 'rgba(0,0,0,0.07)' }}>
+                poster 2:3
+              </div>
+            )}
+            {CHRISTMAS && <PosterSnow />}
+          </div>
         </div>
       </section>
 

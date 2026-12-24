@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { CHRISTMAS, ChristmasScene } from '@/components/seasonal/Christmas';
 import { authApi } from '@/api/endpoints';
 import { Button, Field, Input, Segmented, describeError } from '@/components/ui';
 import { Logo } from '@/components/layout/SiteLayout';
@@ -94,8 +95,12 @@ export default function AuthPage() {
 
   return (
     <div className="auth">
-      <aside className="auth__aside" style={{ backgroundColor: '#f2c9b8' }}>
-        <Logo />
+      <aside
+        className={`auth__aside${CHRISTMAS ? ' xmas-night' : ''}`}
+        style={CHRISTMAS ? undefined : { backgroundColor: '#f2c9b8' }}
+      >
+        {CHRISTMAS && <ChristmasScene />}
+        <Logo festive={CHRISTMAS} />
         <div className="stack" style={{ gap: 16 }}>
           <span className="auth__headline">
             Ghế đẹp

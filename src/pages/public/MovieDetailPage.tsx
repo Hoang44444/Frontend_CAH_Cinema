@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { CHRISTMAS, ChristmasScene } from '@/components/seasonal/Christmas';
 import { commentApi, movieApi, showtimeApi } from '@/api/endpoints';
 import { useAuth } from '@/store/auth';
 import { useToast } from '@/store/toast';
@@ -107,7 +108,11 @@ export default function MovieDetailPage() {
 
   return (
     <>
-      <section className="detail-hero" style={{ backgroundColor: tint }}>
+      <section
+        className={`detail-hero${CHRISTMAS ? ' xmas-night' : ''}`}
+        style={CHRISTMAS ? undefined : { backgroundColor: tint }}
+      >
+        {CHRISTMAS && <ChristmasScene />}
         {detail.posterUrl ? (
           <img src={detail.posterUrl} alt={detail.title} className="detail-hero__poster" style={{ objectFit: 'cover' }} />
         ) : (
@@ -130,13 +135,13 @@ export default function MovieDetailPage() {
           <div className="detail-hero__credits">
             {detail.directorName && (
               <div className="stack" style={{ gap: 2 }}>
-                <span style={{ color: 'rgba(26,22,20,0.55)' }}>Đạo diễn</span>
+                <span style={{ color: 'var(--night-label, rgba(26,22,20,0.55))' }}>Đạo diễn</span>
                 <span style={{ fontWeight: 600 }}>{detail.directorName}</span>
               </div>
             )}
             {detail.actorList && (
               <div className="stack" style={{ gap: 2, maxWidth: 520 }}>
-                <span style={{ color: 'rgba(26,22,20,0.55)' }}>Diễn viên</span>
+                <span style={{ color: 'var(--night-label, rgba(26,22,20,0.55))' }}>Diễn viên</span>
                 <span style={{ fontWeight: 600 }}>{detail.actorList}</span>
               </div>
             )}
@@ -149,7 +154,7 @@ export default function MovieDetailPage() {
             target="_blank"
             rel="noreferrer"
             className="btn btn--outline btn--sm btn--pill"
-            style={{ flex: 'none', background: 'transparent', borderColor: 'rgba(26,22,20,0.4)' }}
+            style={{ flex: 'none', background: 'transparent', borderColor: 'var(--night-line, rgba(26,22,20,0.4))' }}
           >
             ▶ Xem trailer
           </a>

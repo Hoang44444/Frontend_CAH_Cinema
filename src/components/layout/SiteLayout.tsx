@@ -1,14 +1,16 @@
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
+import { CHRISTMAS, ChristmasBand, FooterSnow, SantaHat } from '@/components/seasonal/Christmas';
 import { Avatar } from '@/components/ui';
 import { initials } from '@/lib/format';
 import { useAuth } from '@/store/auth';
 import './layout.css';
 
-export function Logo({ small, to = '/' }: { small?: boolean; to?: string }) {
+export function Logo({ small, festive, to = '/' }: { small?: boolean; festive?: boolean; to?: string }) {
   return (
     <Link to={to} className={`logo${small ? ' logo--sm' : ''}`}>
+      {festive && <SantaHat />}
       MOVIX<span className="logo__dot">.</span>
     </Link>
   );
@@ -71,11 +73,14 @@ export function SiteHeader({
   center,
   showSearch,
   showCity = true,
+  band = CHRISTMAS,
 }: {
   /** Replaces the nav links, e.g. with the booking stepper. */
   center?: ReactNode;
   showSearch?: boolean;
   showCity?: boolean;
+  /** Dải Giáng sinh dưới header; tắt ở trang đã có hero trang trí riêng. */
+  band?: boolean;
 }) {
   const navigate = useNavigate();
   const [term, setTerm] = useState('');
@@ -87,48 +92,52 @@ export function SiteHeader({
   }
 
   return (
-    <header className="site-header">
-      <div className="site-header__left">
-        <Logo />
-        {center ?? (
-          <nav className="site-nav">
-            <NavLink to="/movies" className={({ isActive }) => (isActive ? 'is-active' : undefined)}>
-              Phim
-            </NavLink>
-            <NavLink to="/cinemas" className={({ isActive }) => (isActive ? 'is-active' : undefined)}>
-              Rạp
-            </NavLink>
-            <NavLink to="/promotions" className={({ isActive }) => (isActive ? 'is-active' : undefined)}>
-              Ưu đãi
-            </NavLink>
-            <NavLink to="/account" className={({ isActive }) => (isActive ? 'is-active' : undefined)}>
-              Thành viên
-            </NavLink>
-          </nav>
-        )}
-      </div>
-      <div className="site-header__right">
-        {showSearch && (
-          <form onSubmit={onSearch}>
-            <input
-              className="header-search"
-              placeholder="Tìm phim, rạp…"
-              value={term}
-              onChange={(event) => setTerm(event.target.value)}
-              aria-label="Tìm phim"
-            />
-          </form>
-        )}
-        {showCity && <span className="header-chip">TP. Hồ Chí Minh ▾</span>}
-        <AccountControl />
-      </div>
-    </header>
+    <>
+      <header className="site-header">
+        <div className="site-header__left">
+          <Logo festive={CHRISTMAS} />
+          {center ?? (
+            <nav className="site-nav">
+              <NavLink to="/movies" className={({ isActive }) => (isActive ? 'is-active' : undefined)}>
+                Phim
+              </NavLink>
+              <NavLink to="/cinemas" className={({ isActive }) => (isActive ? 'is-active' : undefined)}>
+                Rạp
+              </NavLink>
+              <NavLink to="/promotions" className={({ isActive }) => (isActive ? 'is-active' : undefined)}>
+                Ưu đãi
+              </NavLink>
+              <NavLink to="/account" className={({ isActive }) => (isActive ? 'is-active' : undefined)}>
+                Thành viên
+              </NavLink>
+            </nav>
+          )}
+        </div>
+        <div className="site-header__right">
+          {showSearch && (
+            <form onSubmit={onSearch}>
+              <input
+                className="header-search"
+                placeholder="Tìm phim, rạp…"
+                value={term}
+                onChange={(event) => setTerm(event.target.value)}
+                aria-label="Tìm phim"
+              />
+            </form>
+          )}
+          {showCity && <span className="header-chip">TP. Hồ Chí Minh ▾</span>}
+          <AccountControl />
+        </div>
+      </header>
+      {band && <ChristmasBand />}
+    </>
   );
 }
 
 function SiteFooter() {
   return (
-    <footer className="site-footer">
+    <footer className={`site-footer${CHRISTMAS ? ' site-footer--xmas' : ''}`}>
+      {CHRISTMAS && <FooterSnow />}
       <div className="stack" style={{ gap: 6 }}>
         <Logo small />
         <span>Hệ thống đặt vé Movix — đồ án môn Kiểm thử phần mềm.</span>
@@ -149,9 +158,12 @@ function SiteFooter() {
 
 /** Shell for the public and customer-facing routes. */
 export function SiteLayout({ showSearch = true }: { showSearch?: boolean }) {
+  const { pathname } = useLocation();
+  const hasHero = pathname === '/' || /^\/movies\/[^/]+/.test(pathname);
+
   return (
     <div className="site-shell">
-      <SiteHeader showSearch={showSearch} />
+      <SiteHeader showSearch={showSearch} band={CHRISTMAS && !hasHero} />
       <Outlet />
       <SiteFooter />
     </div>
