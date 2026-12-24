@@ -1,5 +1,7 @@
 /** Formatting helpers. Vietnamese locale throughout, matching the design. */
 
+import type { MovieFormat } from '@/api/types';
+
 const DOW = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 const DOW_LONG = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
 
@@ -141,6 +143,11 @@ export function initials(name: string | null | undefined): string {
 export function duration(minutes: number | null | undefined): string {
   if (!minutes) return '—';
   return `${minutes} phút`;
+}
+
+/** Admin showtimes arrive with the enum name ("TYPE_2D"), but requests only accept "2D". */
+export function toMovieFormat(value: string): MovieFormat {
+  return value.replace(/^TYPE_/, '') as MovieFormat;
 }
 
 export function percent(value: number | null | undefined): string {
