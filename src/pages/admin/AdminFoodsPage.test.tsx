@@ -37,4 +37,15 @@ describe('AdminFoodsPage', () => {
     expect(select).toHaveValue('Drink');
     expect(select).toHaveDisplayValue('Thức uống');
   });
+
+  it('món đang ẩn không làm mờ cả thẻ, và hộp thoại có tên', async () => {
+    vi.mocked(foodApi.adminList).mockResolvedValue([{ ...food(1, 'Bắp', 'Food'), available: false }] as never);
+    renderWithProviders(<AdminFoodsPage />);
+
+    const card = (await screen.findByText('Bắp')).closest('.food-admin') as HTMLElement;
+    expect(card.style.opacity).toBe('');
+    expect(card).toHaveClass('food-admin--off');
+    fireEvent.click(screen.getByRole('button', { name: '+ Thêm món' }));
+    expect(screen.getByRole('dialog', { name: 'Thêm món' })).toBeInTheDocument();
+  });
 });

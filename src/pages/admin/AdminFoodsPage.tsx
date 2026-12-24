@@ -156,7 +156,7 @@ export default function AdminFoodsPage() {
             {visible.map((food) => {
               const available = food.available ?? true;
               return (
-                <div className="food-admin" key={food.foodId} style={{ opacity: available ? 1 : 0.55 }}>
+                <div className={available ? 'food-admin' : 'food-admin food-admin--off'} key={food.foodId}>
                   {food.imageUrl ? (
                     <img className="food-admin__img" src={food.imageUrl} alt="" loading="lazy" />
                   ) : (
@@ -167,6 +167,7 @@ export default function AdminFoodsPage() {
                   <div className="food-admin__body">
                     <button
                       type="button"
+                      className="hit-24"
                       style={{ fontWeight: 700, fontSize: 14, textAlign: 'left' }}
                       onClick={() => openEdit(food)}
                     >
@@ -190,6 +191,7 @@ export default function AdminFoodsPage() {
                         />
                         <button
                           type="button"
+                          className="hit-24"
                           aria-label={`Xóa ${food.name}`}
                           style={{ color: 'var(--danger-ink)', fontSize: 16 }}
                           onClick={() => {
@@ -213,7 +215,7 @@ export default function AdminFoodsPage() {
       </div>
 
       {/* ---- Create / edit ---- */}
-      <Modal open={modal !== null} onClose={() => setModal(null)} width={500}>
+      <Modal open={modal !== null} onClose={() => setModal(null)} width={500} labelledBy="food-modal-title">
         <form
           className="stack"
           style={{ gap: 14 }}
@@ -222,7 +224,7 @@ export default function AdminFoodsPage() {
             if (canSave) save.mutate();
           }}
         >
-          <span className="display" style={{ fontSize: 34 }}>
+          <span className="display" id="food-modal-title" style={{ fontSize: 34 }}>
             {modal === 'create' ? 'Thêm món' : 'Sửa món'}
           </span>
 

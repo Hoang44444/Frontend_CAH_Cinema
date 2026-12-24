@@ -141,3 +141,19 @@ ul {
 ::-webkit-scrollbar-track {
   background: transparent;
 }
+
+/* Chỉ dành cho trình đọc màn hình. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Nút chữ hoặc ký hiệu (×) không có khung vẫn đủ vùng bấm 24x24. */
+.hit-24 {
+  min-width: 24px;
+  min-height: 24px;
+}

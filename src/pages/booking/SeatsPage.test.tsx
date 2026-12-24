@@ -46,7 +46,7 @@ describe('SeatsPage', () => {
 
   it('ghế đôi: giữ, tính tiền, đi tiếp và nhả theo cả cặp', async () => {
     const view = renderSeats();
-    fireEvent.click(await screen.findByRole('button', { name: /^Ghế H1-2 — Đôi — còn trống/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Ghế H1-2 — số 1-2 — Đôi — còn trống/ }));
     await waitFor(() => expect(seatApi.preLock).toHaveBeenCalledWith(7, [1, 2]));
     expect(await screen.findByText('Giữ ghế còn')).toBeInTheDocument();
     expect(document.querySelector('.subtotal')).toHaveTextContent('Tạm tính (2 ghế)360.000đ');

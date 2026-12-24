@@ -360,6 +360,7 @@ export default function CounterPage() {
 
   return (
     <div className="staff-counter">
+      <h1 className="sr-only">Bán vé tại quầy</h1>
       {/* ---- Today's showtimes ---- */}
       <div className="staff-pane-left">
         <fieldset className="counter-lock" disabled={locked}>
@@ -463,7 +464,7 @@ export default function CounterPage() {
       </div>
 
       {/* ---- Order panel ---- */}
-      <aside className="staff-pane-right">
+      <aside className="staff-pane-right" aria-label="Đơn hàng">
         <fieldset className="counter-lock" disabled={locked}>
           <Segmented<CustomerType>
             accent
@@ -612,6 +613,7 @@ export default function CounterPage() {
                   key={option.value}
                   className="pay-method"
                   data-active={method === option.value}
+                  aria-pressed={method === option.value}
                   onClick={() => setMethod(option.value)}
                 >
                   {option.label}

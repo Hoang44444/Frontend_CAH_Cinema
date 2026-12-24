@@ -161,7 +161,8 @@
 .badge--rating {
   font-size: 11px;
   padding: 3px 7px;
-  color: #fff;
+  /* Chữ tối giữ nguyên màu nhãn mà vẫn đủ tương phản; chữ trắng thì không. */
+  color: var(--accent-ink);
 }
 
 .badge--rank {
@@ -288,7 +289,9 @@
   width: 34px;
   height: 20px;
   border-radius: var(--r-pill);
-  background: var(--line-strong);
+  /* Trạng thái tắt cần 3:1 so với nền và núm trắng. */
+  background: #8f857b;
+  position: relative;
   padding: 2px;
   display: flex;
   justify-content: flex-start;
@@ -299,6 +302,13 @@
 .toggle[data-on='true'] {
   background: var(--ok);
   justify-content: flex-end;
+}
+
+/* Công tắc cao 20px; nới vùng bấm cho đủ 24px. */
+.toggle::after {
+  content: '';
+  position: absolute;
+  inset: -2px 0;
 }
 
 .toggle__knob {
@@ -482,9 +492,18 @@
 
 .toast__close {
   color: inherit;
-  opacity: 0.7;
   font-size: 16px;
   line-height: 1;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  /* Vùng bấm to hơn chữ mà không làm toast cao thêm. */
+  margin: -4px -6px -4px 0;
+}
+
+/* Viền focus màu thương hiệu chìm trên nền đỏ và xanh của toast. */
+.toast__close:focus-visible {
+  outline-color: #fff;
 }
 
 @keyframes toast-in {

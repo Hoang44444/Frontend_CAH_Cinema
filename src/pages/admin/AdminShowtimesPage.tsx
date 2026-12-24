@@ -342,8 +342,10 @@ export default function AdminShowtimesPage() {
         </div>
 
         {/* ---- Create form ---- */}
-        <aside className="admin-split__aside">
-          <span style={{ fontWeight: 700, fontSize: 16 }}>Thêm suất chiếu</span>
+        <aside className="admin-split__aside" aria-labelledby="showtime-create-title">
+          <span id="showtime-create-title" style={{ fontWeight: 700, fontSize: 16 }}>
+            Thêm suất chiếu
+          </span>
 
           <form
             className="stack"
@@ -431,12 +433,12 @@ export default function AdminShowtimesPage() {
       </div>
 
       {/* ---- Edit / delete a showtime ---- */}
-      <Modal open={editing !== null} onClose={() => setEditing(null)} width={520}>
+      <Modal open={editing !== null} onClose={() => setEditing(null)} width={520} labelledBy="showtime-edit-title">
         {editing && (
           <>
             <div className="row-between" style={{ alignItems: 'flex-start' }}>
               <div className="stack" style={{ gap: 4 }}>
-                <span className="display" style={{ fontSize: 34 }}>
+                <span className="display" id="showtime-edit-title" style={{ fontSize: 34 }}>
                   {editing.movieTitle}
                 </span>
                 <span style={{ fontSize: 13, color: 'var(--ink-4)' }}>
@@ -511,7 +513,7 @@ export default function AdminShowtimesPage() {
       </Modal>
 
       {/* ---- Bulk cancel by room ---- */}
-      <Modal open={cancelOpen} onClose={() => setCancelOpen(false)} width={480}>
+      <Modal open={cancelOpen} onClose={() => setCancelOpen(false)} width={480} labelledBy="showtime-cancel-title">
         <form
           className="stack"
           style={{ gap: 14 }}
@@ -520,7 +522,7 @@ export default function AdminShowtimesPage() {
             cancelByRoom.mutate();
           }}
         >
-          <span className="display" style={{ fontSize: 34 }}>
+          <span className="display" id="showtime-cancel-title" style={{ fontSize: 34 }}>
             Hủy suất theo phòng
           </span>
 

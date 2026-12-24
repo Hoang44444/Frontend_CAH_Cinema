@@ -212,9 +212,9 @@ export default function AdminPromotionsPage() {
         </div>
 
         {/* ---- Editor ---- */}
-        <aside className="admin-split__aside">
+        <aside className="admin-split__aside" aria-labelledby="promo-editor-title">
           <div className="row-between">
-            <span style={{ fontWeight: 700, fontSize: 16 }}>
+            <span id="promo-editor-title" style={{ fontWeight: 700, fontSize: 16 }}>
               {editingId === null ? 'Bài viết mới' : 'Sửa bài viết'}
             </span>
             {editingId !== null && <span style={{ fontSize: 12, color: 'var(--ink-5)' }}>ID #{editingId}</span>}

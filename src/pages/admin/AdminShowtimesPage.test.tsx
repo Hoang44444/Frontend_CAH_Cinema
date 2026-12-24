@@ -101,4 +101,16 @@ describe('AdminShowtimesPage', () => {
     expect(document.body.textContent).not.toMatch(tech);
     expect(screen.getByText(/Booking chưa thanh toán sẽ bị hủy ngay/)).toBeInTheDocument();
   });
+
+  it('hai hộp thoại được đặt tên theo tiêu đề đang hiện', async () => {
+    showWith('AVAILABLE');
+    renderWithProviders(<AdminShowtimesPage />);
+
+    fireEvent.click(await block());
+    expect(screen.getByRole('dialog', { name: 'Phim A' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Đóng' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Hủy theo phòng' }));
+    expect(screen.getByRole('dialog', { name: 'Hủy suất theo phòng' })).toBeInTheDocument();
+    expect(screen.getByRole('complementary', { name: 'Thêm suất chiếu' })).toBeInTheDocument();
+  });
 });

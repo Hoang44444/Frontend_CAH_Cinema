@@ -164,7 +164,8 @@ function Seat({
       className="seatmap__seat"
       disabled={!selectable}
       aria-pressed={cell.state === 'selected'}
-      aria-label={`Ghế ${cell.name} — ${seatTypeLabel(cell.typeName)} — ${LABEL[cell.state]}`}
+      // Tên đọc phải chứa chữ đang hiện trên ghế (số) thành một từ riêng.
+      aria-label={`Ghế ${cell.name} — số ${cell.label} — ${seatTypeLabel(cell.typeName)} — ${LABEL[cell.state]}`}
       title={`${cell.name} · ${seatTypeLabel(cell.typeName)} · ${LABEL[cell.state]}`}
       onClick={() => onToggle(cell.seats)}
       style={{

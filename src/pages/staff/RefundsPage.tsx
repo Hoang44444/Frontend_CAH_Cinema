@@ -406,7 +406,7 @@ export default function RefundsPage() {
       </div>
 
       {/* ---- Detail / actions ---- */}
-      <aside className="staff-pane-right">
+      <aside className="staff-pane-right" aria-label="Chi tiết hoàn tiền">
         <div className="stack" style={{ gap: 8 }}>
           <span className="kicker">MỞ YÊU CẦU HOÀN TIỀN THEO MÃ</span>
           <form

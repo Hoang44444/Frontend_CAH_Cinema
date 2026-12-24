@@ -508,4 +508,15 @@ describe('CounterPage', () => {
 
     expect(await screen.findByText(/Chờ khách thanh toán qua MoMo\./)).toBeInTheDocument();
   });
+
+  it('có tiêu đề trang, khung đơn hàng có tên và phương thức thanh toán báo trạng thái chọn', async () => {
+    renderWithProviders(<CounterPage />);
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Bán vé tại quầy' })).toBeInTheDocument();
+    expect(screen.getByRole('complementary', { name: 'Đơn hàng' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Tiền mặt' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'MoMo' }));
+    expect(screen.getByRole('button', { name: 'MoMo' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Tiền mặt' })).toHaveAttribute('aria-pressed', 'false');
+  });
 });

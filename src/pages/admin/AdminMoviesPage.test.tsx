@@ -187,3 +187,24 @@ describe('AdminMoviesPage: lỗi cũ không theo sang form khác', () => {
     expect(screen.getByText(TRAILER_ERROR)).toBeInTheDocument();
   });
 });
+
+describe('AdminMoviesPage: khả năng tiếp cận', () => {
+  it('nút độ tuổi và thể loại báo trạng thái chọn', async () => {
+    await renderPage();
+
+    expect(screen.getByRole('button', { name: 'T13', pressed: true })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'P', pressed: false })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Hành động', pressed: true })).toBeInTheDocument();
+    expect(screen.getByRole('complementary', { name: 'Sửa phim' })).toBeInTheDocument();
+  });
+
+  it('gửi thiếu thời lượng thì đưa con trỏ về ô đó để câu lỗi được đọc', async () => {
+    await renderPage();
+    fillNewMovie();
+    submitNew();
+
+    await screen.findByText(/^Nhập thời lượng/);
+    expect(durationInput()).toHaveFocus();
+    expect(durationInput()).toHaveAccessibleDescription(/^Nhập thời lượng/);
+  });
+});

@@ -109,3 +109,10 @@ describe('AdminPromotionsPage: khoảng ngày khuyến mãi', () => {
     expect(screen.queryByText(DATE_ERROR)).not.toBeInTheDocument();
   });
 });
+
+describe('AdminPromotionsPage: khả năng tiếp cận', () => {
+  it('khung soạn bài có tên riêng', async () => {
+    renderWithProviders(<AdminPromotionsPage />);
+    expect(screen.getByRole('complementary', { name: 'Bài viết mới' })).toBeInTheDocument();
+  });
+});
