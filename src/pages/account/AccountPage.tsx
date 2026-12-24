@@ -67,7 +67,7 @@ export default function AccountPage() {
   if (profile.isError) return <ErrorState error={profile.error} onRetry={() => void profile.refetch()} />;
 
   const me = profile.data?.user ?? user;
-  const invoices = profile.data?.recentInvoices ?? [];
+  const invoices = (profile.data?.recentInvoices ?? []).slice(0, 5);
   const rank = (me?.rankLevel ?? 'SILVER') as string;
   const spent = Number(me?.totalPaid ?? 0);
   const target = RANK_TARGET[rank];

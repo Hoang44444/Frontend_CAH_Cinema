@@ -35,9 +35,7 @@ test('TIX-05 hủy vé còn trên 24 giờ được hoàn 100% @P0', async ({
   expect(await db.bookingStatus(bookingId)).toBe('CANCELLED');
 });
 
-// Lỗi đã xác nhận: /users/me chỉ trả PAID, CHECKED_IN, REFUNDED, trong khi màn hình hướng khách
-// theo dõi hoàn tiền trong "Vé của tôi".
-test.fail('TIX-09 vé vừa hủy vẫn xem được trong Vé của tôi @P1', async ({
+test('TIX-09 vé vừa hủy vẫn xem được trong Vé của tôi @P1', async ({
   page,
   signIn,
   customer,
