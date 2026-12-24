@@ -143,7 +143,9 @@ export default function SeatsPage() {
           {secondsLeft !== null && (
             <div className="hold-bar">
               <span style={{ color: 'var(--ink-3)' }}>Giữ ghế còn</span>
-              <span className="hold-bar__time">{mmss(secondsLeft)}</span>
+              <span className="hold-bar__time" data-testid="seat-hold-timer">
+                {mmss(secondsLeft)}
+              </span>
             </div>
           )}
 
@@ -151,7 +153,9 @@ export default function SeatsPage() {
             <span style={{ fontSize: 14, color: 'var(--ink-4)' }}>
               Tạm tính ({selected.length} ghế)
             </span>
-            <span className="subtotal__amount">{vnd(seatTotal)}</span>
+            <span className="subtotal__amount" data-testid="seat-subtotal">
+              {vnd(seatTotal)}
+            </span>
           </div>
 
           {!context && seats.data?.every((seat) => seat.price == null) && (
