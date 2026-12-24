@@ -1,6 +1,7 @@
 import type {
   CreateBookingResponseDTO,
   FoodDTO,
+  FullInvoiceDTO,
   Page,
   SeatDTO,
   SeatTypeDTO,
@@ -103,6 +104,31 @@ export function aCreatedBooking(overrides: Partial<CreateBookingResponseDTO> = {
     lateDiscountAmount: 0,
     voucherDiscountAmount: 0,
     totalAmount: 254_800,
+    ...overrides,
+  };
+}
+
+export function anInvoice(overrides: Partial<FullInvoiceDTO> = {}): FullInvoiceDTO {
+  return {
+    bookingId: 42,
+    bookingStatus: 'PAID',
+    paymentMethod: 'VNPAY',
+    discountAmount: 0,
+    totalPrice: 100_000,
+    bookingCreatedAt: '2030-01-08T09:00:00',
+    voucherCode: null,
+    showtimeId: 77,
+    movieFormat: '2D',
+    startTime: WEEKDAY_AFTERNOON,
+    endTime: '2030-01-09T16:00:00',
+    movieId: 12,
+    movieTitle: 'Phim Kiểm Thử',
+    moviePosterUrl: null,
+    cinemaName: 'Rạp Kiểm Thử',
+    roomName: 'Phòng 01',
+    foodTotalPrice: null,
+    seats: [{ seatId: 1, seatRow: 1, seatCol: 1, seatType: 'NORMAL', ticketPrice: 100_000 }],
+    foods: [],
     ...overrides,
   };
 }

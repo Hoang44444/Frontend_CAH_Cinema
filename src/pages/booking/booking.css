@@ -10,7 +10,8 @@
   padding: 40px var(--gutter);
   display: flex;
   flex-direction: column;
-  align-items: center;
+  /* A seat map wider than the stage starts at the left edge, so all of it can be scrolled to. */
+  align-items: safe center;
   gap: 8px;
   min-width: 0;
   overflow-x: auto;
@@ -472,6 +473,15 @@
 }
 
 @media (max-width: 760px) {
+  .seats-stage {
+    padding: 24px 16px;
+  }
+
+  /* The inline 640px would otherwise hold the seat map that wide. */
+  .seats-stage .seatmap__screen {
+    width: 100% !important;
+  }
+
   .food-grid,
   .voucher-grid,
   .result__facts,

@@ -39,6 +39,4 @@ Mã kịch bản (`AUTH-02`, `SEAT-04`...) nằm trong tên test. Lọc theo ưu
 
 Các test dùng `test.fail()` đang ghi nhận lỗi thật của app. Khi sửa xong lỗi, test đó báo đỏ để nhắc bỏ `test.fail()`.
 
-| Test | Lỗi |
-|---|---|
-| `TIX-09` | Vé đã hủy biến mất khỏi "Vé của tôi" |
+Hiện không có test nào đang đánh dấu `test.fail()`.

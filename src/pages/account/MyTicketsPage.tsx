@@ -280,7 +280,9 @@ export default function MyTicketsPage() {
                   ? 'Bạn có thể xem số tiền được hoàn trước khi xác nhận hủy vé.'
                   : canResumePayment
                     ? 'Hoàn tất thanh toán trong 15 phút kể từ lúc đặt để giữ ghế.'
-                    : `Trạng thái hiện tại: ${selected.bookingStatus}.`}
+                    : selected.bookingStatus === 'CANCELLED'
+                      ? 'Vé đã hủy. Tiền hoàn, nếu có, được trả về phương thức thanh toán gốc.'
+                      : `Trạng thái hiện tại: ${selected.bookingStatus}.`}
               </span>
               {canResumePayment && (
                 <Button size="xs" loading={resumePayment.isPending} onClick={() => resumePayment.mutate(selected)}>
@@ -357,13 +359,21 @@ export default function MyTicketsPage() {
               )
             ) : (
               <div className="ticket__qr">
-                <span style={{ fontSize: 12, color: 'var(--ink-5)' }}>Chưa phát hành vé</span>
+                <span style={{ fontSize: 12, color: 'var(--ink-5)' }}>
+                  {selected.bookingStatus === 'CANCELLED' ? 'Vé đã hủy' : 'Chưa phát hành vé'}
+                </span>
               </div>
             )}
-            <span style={{ fontWeight: 700, fontSize: 14 }}>Đưa mã QR hoặc mã soát vé cho nhân viên</span>
-            <span style={{ fontSize: 12, color: 'var(--ink-4)' }}>
-              Xuất trình mã QR hoặc đọc mã soát vé khi vào rạp.
-            </span>
+            {selected.bookingStatus === 'CANCELLED' ? (
+              <span style={{ fontSize: 12, color: 'var(--ink-4)' }}>Vé này đã hủy nên không còn mã QR.</span>
+            ) : (
+              <>
+                <span style={{ fontWeight: 700, fontSize: 14 }}>Đưa mã QR hoặc mã soát vé cho nhân viên</span>
+                <span style={{ fontSize: 12, color: 'var(--ink-4)' }}>
+                  Xuất trình mã QR hoặc đọc mã soát vé khi vào rạp.
+                </span>
+              </>
+            )}
           </div>
         </div>
       ) : (

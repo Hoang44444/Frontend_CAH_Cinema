@@ -509,3 +509,64 @@
     padding-right: 28px;
   }
 }
+
+/* Phones: logo and account on the first row, then the nav (or booking steps), then search.
+   Nothing here is hidden behind a menu, so every page stays one tap away. */
+@media (max-width: 760px) {
+  /* Not sticky here: a bar this tall would hide whatever scrolls under it. */
+  .site-header {
+    position: static;
+    height: auto;
+    flex-wrap: wrap;
+    padding: 12px 16px;
+    gap: 10px;
+  }
+
+  .site-header__left,
+  .site-header__right {
+    display: contents;
+  }
+
+  .site-header .logo {
+    margin-right: auto;
+  }
+
+  .site-header .header-link {
+    white-space: nowrap;
+  }
+
+  /* The city label is not a control. */
+  .site-header span.header-chip {
+    display: none;
+  }
+
+  .site-nav,
+  .stepper {
+    order: 1;
+    flex: 1 0 100%;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .site-nav a {
+    padding-block: 4px;
+  }
+
+  .stepper__step {
+    flex: 1;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 11px;
+    text-align: center;
+    white-space: normal;
+  }
+
+  .site-header form {
+    order: 2;
+    flex: 1 0 100%;
+  }
+
+  .header-search {
+    width: 100%;
+  }
+}
