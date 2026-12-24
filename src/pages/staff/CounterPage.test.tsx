@@ -340,6 +340,30 @@ describe('CounterPage', () => {
     );
   });
 
+  it.each([
+    ['có dấu cách', '0901 234 567', '0901234567'],
+    ['dạng +84', '+84 901 234 567', null],
+    ['quá ngắn', '123', null],
+    ['là chữ', 'abc', null],
+    ['để trống', '', null],
+    ['không có', null, null],
+  ])('SĐT lưu của thành viên %s vẫn bán được vé', async (_, phone, sentPhone) => {
+    vi.mocked(staffApi.lookupCustomer).mockResolvedValue({
+      userId: 3, name: 'Thành Viên', email: 'tv@test.local', phone, rankLevel: 'GOLD',
+    } as never);
+    renderWithProviders(<CounterPage />);
+    await pick('B2');
+    fireEvent.click(screen.getByRole('tab', { name: 'Thành viên' }));
+    fireEvent.change(screen.getByLabelText('Email khách thành viên'), { target: { value: 'tv@test.local' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Tìm' }));
+    await screen.findByText('Thành Viên');
+    fireEvent.click(createButton());
+    await screen.findByText(/Đã thu 118.000đ/);
+    expect(staffApi.createBooking).toHaveBeenCalledWith(
+      expect.objectContaining({ customerType: 'REGISTERED', customerId: 3, contactPhone: sentPhone }),
+    );
+  });
+
   it('chỉ liệt kê suất còn nhận đặt vé và tự chọn suất sớm nhất trong số đó', async () => {
     vi.mocked(showtimeApi.byCinema).mockResolvedValue(
       schedule(

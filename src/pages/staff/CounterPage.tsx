@@ -229,6 +229,8 @@ export default function CounterPage() {
 
       const picked = hold.selected;
       hold.freeze();
+      // The backend refuses a badly stored number; null makes it use the account's phone itself.
+      const memberPhone = isValidPhone(member?.phone ?? '') ? normalizePhone(member?.phone ?? '') || null : null;
       let booking: CreateBookingResponseDTO;
       try {
         booking = await staffApi.createBooking({
@@ -237,7 +239,7 @@ export default function CounterPage() {
           customerId: customerType === 'REGISTERED' ? member!.userId : null,
           contactName: customerType === 'WALK_IN' ? contactName.trim() || null : member!.name,
           contactEmail: customerType === 'WALK_IN' ? contactEmail.trim() || null : member!.email,
-          contactPhone: customerType === 'WALK_IN' ? normalizePhone(contactPhone) || null : member!.phone,
+          contactPhone: customerType === 'WALK_IN' ? normalizePhone(contactPhone) || null : memberPhone,
           seatIds: picked.map((seat) => seat.seatId),
           paymentMethod: method,
           foodItems: Object.entries(quantities).map(([foodId, quantity]) => ({
