@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { staffApi } from '@/api/endpoints';
 import type { CancellationQuoteDTO, RefundStatus } from '@/api/types';
@@ -7,10 +7,12 @@ import {
   Card,
   EmptyState,
   Input,
+  Modal,
   StatusBadge,
   describeError,
 } from '@/components/ui';
 import { hhmm, percent, vnd } from '@/lib/format';
+import { ApiError } from '@/lib/http';
 import { useToast } from '@/store/toast';
 import './staff.css';
 
@@ -72,6 +74,14 @@ export default function RefundsPage() {
   const [quote, setQuote] = useState<CancellationQuoteDTO | null>(null);
   const [quoteError, setQuoteError] = useState<string | null>(null);
 
+  // The quote the confirmation dialog was opened with: what staff read is what gets sent.
+  const [confirming, setConfirming] = useState<CancellationQuoteDTO | null>(null);
+  // A ref, because `isPending` only turns true a tick after the first click.
+  const cancelSent = useRef(false);
+  const closeConfirm = useCallback(() => {
+    if (!cancelSent.current) setConfirming(null);
+  }, []);
+
   useEffect(() => saveQueue(queue), [queue]);
 
   useEffect(() => {
@@ -112,6 +122,7 @@ export default function RefundsPage() {
         reason: 'Hủy tại quầy',
       }),
     onSuccess: (result) => {
+      setConfirming(null);
       setQuote(null);
       setBookingInput('');
       if (result.refundId && result.refundStatus) {
@@ -128,8 +139,25 @@ export default function RefundsPage() {
         toast.success('Đã hủy booking. Không có khoản nào cần hoàn tiền.');
       }
     },
-    onError: (error) => toast.error(error),
+    onError: (error) => {
+      setConfirming(null);
+      if (error instanceof ApiError && error.code === 'QUOTE_EXPIRED_OR_CHANGED') {
+        setQuote(null);
+        setQuoteError(`${describeError(error)}. Bấm “Báo giá hủy” để lấy báo giá mới.`);
+      } else {
+        toast.error(error);
+      }
+    },
+    onSettled: () => {
+      cancelSent.current = false;
+    },
   });
+
+  function confirmCancel() {
+    if (!confirming || cancelSent.current) return;
+    cancelSent.current = true;
+    cancelBooking.mutate({ bookingId: confirming.bookingId, quoteToken: confirming.quoteToken });
+  }
 
   /** Atomic claim: only one staff member can own a refund. */
   const claim = useMutation({
@@ -239,10 +267,7 @@ export default function RefundsPage() {
                   <Button
                     variant="danger"
                     size="sm"
-                    loading={cancelBooking.isPending}
-                    onClick={() =>
-                      cancelBooking.mutate({ bookingId: quote.bookingId, quoteToken: quote.quoteToken })
-                    }
+                    onClick={() => setConfirming(quote)}
                   >
                     Hủy booking &amp; tạo yêu cầu hoàn tiền
                   </Button>
@@ -419,6 +444,34 @@ export default function RefundsPage() {
           </>
         )}
       </aside>
+
+      <Modal open={confirming !== null} onClose={closeConfirm} width={440} labelledBy="cancel-confirm-title">
+        {confirming && (
+          <>
+            <span className="display" id="cancel-confirm-title" style={{ fontSize: 26, fontWeight: 800 }}>
+              Hủy booking #BK-{confirming.bookingId}?
+            </span>
+            <span style={{ fontSize: 14 }}>
+              {confirming.totalRefundAmount > 0 ? (
+                <>
+                  Số tiền hoàn cho khách: <strong>{vnd(confirming.totalRefundAmount)}</strong>.
+                </>
+              ) : (
+                'Khách không được hoàn tiền (0đ).'
+              )}{' '}
+              Đã hủy thì không khôi phục được booking.
+            </span>
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+              <Button variant="outline" size="sm" autoFocus disabled={cancelBooking.isPending} onClick={closeConfirm}>
+                Quay lại
+              </Button>
+              <Button variant="danger" size="sm" loading={cancelBooking.isPending} onClick={confirmCancel}>
+                Xác nhận hủy
+              </Button>
+            </div>
+          </>
+        )}
+      </Modal>
     </div>
   );
 }
