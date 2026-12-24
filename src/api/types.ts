@@ -574,19 +574,21 @@ export interface PromotionArticleRequest {
 
 /* ---------- Price config & holidays ---------- */
 
+/** Mỗi dòng thường chỉ đặt một chiều, các chiều còn lại là null. */
 export interface PriceConfigResponse {
   configId: number;
-  dayType: DayType;
-  timeSlot: TimeSlot;
-  movieFormat: MovieFormat;
+  dayType: DayType | null;
+  timeSlot: TimeSlot | null;
+  movieFormat: MovieFormat | null;
   multiplier: number;
 }
 
 export interface UpdatePriceConfigRequest {
   configId: number;
-  dayType?: DayType;
-  timeSlot?: TimeSlot;
-  movieFormat?: MovieFormat;
+  /** Backend ghi đè cả ba chiều, nên phải gửi lại đúng giá trị gốc kể cả null. */
+  dayType: DayType | null;
+  timeSlot: TimeSlot | null;
+  movieFormat: MovieFormat | null;
   multiplier: number;
 }
 
