@@ -65,4 +65,12 @@ describe('CheckInPage', () => {
     expect(screen.getByText('— · Chưa soát được')).toBeInTheDocument();
     expect(screen.queryByText('Không hợp lệ')).not.toBeInTheDocument();
   });
+
+  it('nhãn đồ ăn trên nền xám dùng chữ đủ đậm và cột lịch sử có tên', async () => {
+    vi.mocked(staffApi.checkIn).mockResolvedValue(ticket());
+    scan();
+
+    expect((await screen.findByText('Đã giao trước đó')).style.color).toBe('var(--ink-3)');
+    expect(screen.getByRole('complementary', { name: 'Lượt quét gần đây' })).toBeInTheDocument();
+  });
 });

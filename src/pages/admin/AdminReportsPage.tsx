@@ -124,7 +124,7 @@ export default function AdminReportsPage() {
                 <div className="kpi">
                   <span className="kpi__label">Booking</span>
                   <span className="kpi__value">{count(kpi?.totalBookingsPaid)}</span>
-                  <span className="kpi__delta">AOV {vnd(kpi?.averageOrderValue)}</span>
+                  <span className="kpi__delta">TB/đơn {vnd(kpi?.averageOrderValue)}</span>
                 </div>
                 <div className="kpi">
                   <span className="kpi__label">Tổng giảm giá</span>

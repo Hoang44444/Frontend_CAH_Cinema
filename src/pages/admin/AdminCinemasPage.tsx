@@ -24,7 +24,7 @@ import {
   toSeatPayload,
   type Grid,
 } from '@/lib/seatEditor';
-import { SEAT_TYPE_VI } from '@/lib/seatmap';
+import { seatTypeLabel } from '@/lib/seatmap';
 import { useToast } from '@/store/toast';
 import '@/components/seat/seatmap.css';
 import './admin.css';
@@ -43,7 +43,7 @@ const BRUSHES: Array<{ type: Brush; border: string; fill: string; style: 'solid'
 ];
 
 function typeLabel(type: string): string {
-  return type === EMPTY ? 'Ô trống' : (SEAT_TYPE_VI[type] ?? type);
+  return type === EMPTY ? 'Ô trống' : seatTypeLabel(type);
 }
 
 /** Phòng tạo sau cùng trong các phòng trùng tên. */
@@ -482,7 +482,12 @@ export default function AdminCinemasPage() {
       </div>
 
       {/* ---- Cinema modal ---- */}
-      <Modal open={cinemaModal !== null} onClose={() => setCinemaModal(null)} width={520}>
+      <Modal
+        open={cinemaModal !== null}
+        onClose={() => setCinemaModal(null)}
+        width={520}
+        labelledBy="cinema-modal-title"
+      >
         <form
           className="stack"
           style={{ gap: 14 }}
@@ -491,7 +496,7 @@ export default function AdminCinemasPage() {
             saveCinema.mutate();
           }}
         >
-          <span className="display" style={{ fontSize: 34 }}>
+          <span className="display" id="cinema-modal-title" style={{ fontSize: 34 }}>
             {cinemaModal === 'create' ? 'Thêm rạp' : 'Sửa rạp'}
           </span>
           <Field label="Tên rạp *">
@@ -536,7 +541,7 @@ export default function AdminCinemasPage() {
       </Modal>
 
       {/* ---- Room modal ---- */}
-      <Modal open={roomModal !== null} onClose={() => setRoomModal(null)} width={440}>
+      <Modal open={roomModal !== null} onClose={() => setRoomModal(null)} width={440} labelledBy="room-modal-title">
         <form
           className="stack"
           style={{ gap: 14 }}
@@ -545,7 +550,7 @@ export default function AdminCinemasPage() {
             saveRoom.mutate();
           }}
         >
-          <span className="display" style={{ fontSize: 34 }}>
+          <span className="display" id="room-modal-title" style={{ fontSize: 34 }}>
             {roomModal === 'create' ? 'Thêm phòng' : 'Đổi tên phòng'}
           </span>
           <Field label="Tên phòng *" hint="Ví dụ: Phòng 01 - Standard">

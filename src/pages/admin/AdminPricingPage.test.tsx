@@ -113,3 +113,17 @@ describe('AdminPricingPage', () => {
     });
   });
 });
+
+describe('AdminPricingPage: khả năng tiếp cận', () => {
+  it('ô chưa cấu hình không bị làm mờ, hộp thoại ngày lễ có tên', async () => {
+    vi.mocked(priceConfigApi.all).mockResolvedValue([row(1, 1, { dayType: 'WEEKDAY' })]);
+    vi.mocked(holidayApi.all).mockResolvedValue([]);
+    renderWithProviders(<AdminPricingPage />);
+
+    const cell = (await screen.findAllByText('chưa cấu hình'))[0].closest('.price-cell') as HTMLElement;
+    expect(cell.style.opacity).toBe('');
+    expect(cell).toHaveClass('price-cell--empty');
+    fireEvent.click(screen.getByRole('button', { name: '+ Thêm' }));
+    expect(screen.getByRole('dialog', { name: 'Thêm ngày lễ' })).toBeInTheDocument();
+  });
+});

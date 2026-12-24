@@ -71,4 +71,22 @@ describe('AdminVouchersPage', () => {
       expect(voucherApi.adminCreate).toHaveBeenCalledWith(expect.objectContaining({ code: 'MOI', minOrderValue: 0 })),
     );
   });
+
+  it('hộp thoại tạo voucher có tên', async () => {
+    mockVoucher(null);
+    renderWithProviders(<AdminVouchersPage />);
+    fireEvent.click(await screen.findByRole('button', { name: '+ Tạo voucher' }));
+    expect(screen.getByRole('dialog', { name: 'Tạo voucher' })).toBeInTheDocument();
+  });
+
+  it('nhãn HẾT HẠN trên nền xám dùng chữ đủ đậm', async () => {
+    mockVoucher(null);
+    const data = await voucherApi.adminList({ page: 0, size: 20 });
+    vi.mocked(voucherApi.adminList).mockResolvedValue({
+      ...data, content: [{ ...data.content[0], expiredAt: '2020-02-01T00:00:00' }],
+    });
+    renderWithProviders(<AdminVouchersPage />);
+
+    expect((await screen.findByText('HẾT HẠN')).style.color).toBe('var(--ink-3)');
+  });
 });

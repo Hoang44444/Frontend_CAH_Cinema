@@ -128,3 +128,13 @@ describe('AdminReportsPage: biểu đồ theo ngày', () => {
     expect(screen.getByText('Số vé (cao nhất 4 vé)')).toBeInTheDocument();
   });
 });
+
+describe('AdminReportsPage: chữ hiển thị', () => {
+  it('giá trị trung bình mỗi đơn ghi bằng tiếng Việt, không dùng "AOV"', async () => {
+    vi.mocked(reportApi.overview).mockResolvedValue({ totalRevenue: 1000, averageOrderValue: 225_000 } as never);
+    renderWithProviders(<AdminReportsPage />);
+
+    expect(await screen.findByText(/^TB\/đơn /)).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain('AOV');
+  });
+});

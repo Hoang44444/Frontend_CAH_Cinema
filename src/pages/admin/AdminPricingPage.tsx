@@ -194,7 +194,7 @@ export default function AdminPricingPage() {
                   {group.cells.map(({ label, config }) => {
                     if (!config) {
                       return (
-                        <div className="price-cell" key={label} style={{ opacity: 0.6 }}>
+                        <div className="price-cell price-cell--empty" key={label}>
                           <span className="price-cell__label">{label}</span>
                           <span className="price-cell__m">—</span>
                           <span className="price-cell__p">chưa cấu hình</span>
@@ -294,7 +294,7 @@ export default function AdminPricingPage() {
               <span style={{ fontWeight: 700, fontSize: 16 }}>Ngày lễ</span>
               <button
                 type="button"
-                style={{ fontSize: 13, fontWeight: 600, color: 'var(--accent)' }}
+                style={{ minHeight: 24, fontSize: 13, fontWeight: 600, color: 'var(--accent)' }}
                 onClick={() => {
                   setHolidayForm({ date: isoDate(new Date()), name: '', isRecurring: true });
                   setHolidayModal('create');
@@ -318,7 +318,7 @@ export default function AdminPricingPage() {
                   </span>
                   <button
                     type="button"
-                    className="grow"
+                    className="grow hit-24"
                     style={{ fontSize: 14, textAlign: 'left' }}
                     onClick={() => {
                       setHolidayForm({
@@ -348,6 +348,7 @@ export default function AdminPricingPage() {
                   </span>
                   <button
                     type="button"
+                    className="hit-24"
                     aria-label={`Xóa ${holiday.name}`}
                     style={{ color: 'var(--danger-ink)', fontSize: 16, flex: 'none' }}
                     onClick={() => {
@@ -364,7 +365,12 @@ export default function AdminPricingPage() {
       </div>
 
       {/* ---- Holiday modal ---- */}
-      <Modal open={holidayModal !== null} onClose={() => setHolidayModal(null)} width={440}>
+      <Modal
+        open={holidayModal !== null}
+        onClose={() => setHolidayModal(null)}
+        width={440}
+        labelledBy="holiday-modal-title"
+      >
         <form
           className="stack"
           style={{ gap: 14 }}
@@ -373,7 +379,7 @@ export default function AdminPricingPage() {
             saveHoliday.mutate();
           }}
         >
-          <span className="display" style={{ fontSize: 34 }}>
+          <span className="display" id="holiday-modal-title" style={{ fontSize: 34 }}>
             {holidayModal === 'create' ? 'Thêm ngày lễ' : 'Sửa ngày lễ'}
           </span>
 

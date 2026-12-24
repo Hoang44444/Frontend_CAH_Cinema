@@ -101,3 +101,18 @@ describe('AdminCinemasPage: sơ đồ ghế', () => {
     expect(seatApi.adminReplace).not.toHaveBeenCalled();
   });
 });
+
+describe('AdminCinemasPage: hộp thoại', () => {
+  it('hộp thoại thêm rạp và thêm phòng được đặt tên theo tiêu đề', async () => {
+    vi.mocked(cinemaApi.list).mockResolvedValue([{ cinemaId: 1, name: 'Rạp', address: 'HCM' }] as never);
+    vi.mocked(cinemaApi.rooms).mockResolvedValue([]);
+    renderWithProviders(<AdminCinemasPage />);
+    await screen.findByText('HCM');
+
+    fireEvent.click(screen.getByRole('button', { name: '+ Thêm rạp' }));
+    expect(screen.getByRole('dialog', { name: 'Thêm rạp' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Hủy' }));
+    fireEvent.click(screen.getByRole('button', { name: '+ Phòng' }));
+    expect(screen.getByRole('dialog', { name: 'Thêm phòng' })).toBeInTheDocument();
+  });
+});

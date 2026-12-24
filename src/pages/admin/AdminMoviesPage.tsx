@@ -358,9 +358,9 @@ export default function AdminMoviesPage() {
         </div>
 
         {/* ---- Editor ---- */}
-        <aside className="admin-split__aside">
+        <aside className="admin-split__aside" aria-labelledby="movie-editor-title">
           <div className="row-between">
-            <span style={{ fontWeight: 700, fontSize: 16 }}>
+            <span id="movie-editor-title" style={{ fontWeight: 700, fontSize: 16 }}>
               {editingId === null ? 'Thêm phim' : 'Sửa phim'}
             </span>
             {editingId !== null && (
@@ -379,7 +379,9 @@ export default function AdminMoviesPage() {
               onSubmit={(event) => {
                 event.preventDefault();
                 setSubmitted(true);
-                if (canSave && !checkDuration(form.duration)) save.mutate();
+                // Đưa con trỏ về ô sai để trình đọc màn hình đọc được câu lỗi.
+                if (checkDuration(form.duration)) document.getElementById('movie-duration')?.focus();
+                else if (canSave) save.mutate();
               }}
             >
               <Field label="Tên phim *">
@@ -395,6 +397,7 @@ export default function AdminMoviesPage() {
                 <Field label="Thời lượng (phút) *" hint={`Tối thiểu ${MIN_DURATION}.`} error={durationError}>
                   <Input
                     small
+                    id="movie-duration"
                     type="number"
                     min={MIN_DURATION}
                     value={form.duration}
@@ -420,6 +423,7 @@ export default function AdminMoviesPage() {
                       <button
                         type="button"
                         key={rating}
+                        aria-pressed={active}
                         onClick={() => setForm({ ...form, ageRating: rating })}
                         style={{
                           height: 36,
@@ -431,7 +435,7 @@ export default function AdminMoviesPage() {
                           fontWeight: 700,
                           border: `1.5px solid ${active ? RATING_COLOR[rating] : 'var(--line-strong)'}`,
                           background: active ? RATING_COLOR[rating] : 'transparent',
-                          color: active ? '#fff' : 'var(--ink-3)',
+                          color: active ? 'var(--accent-ink)' : 'var(--ink-3)',
                         }}
                       >
                         {rating}
@@ -468,6 +472,7 @@ export default function AdminMoviesPage() {
                       <button
                         type="button"
                         key={genre.genreId}
+                        aria-pressed={on}
                         onClick={() =>
                           setForm({
                             ...form,

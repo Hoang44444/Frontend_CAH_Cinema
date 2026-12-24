@@ -492,4 +492,31 @@ describe('CounterPage', () => {
     expect(screen.getByText(/Đơn #55 .* chờ khách trả/)).toBeInTheDocument();
     expect(seatApi.unlock).not.toHaveBeenCalled();
   });
+
+  it('định dạng và cổng thanh toán hiện đúng tên, không hiện mã nội bộ', async () => {
+    vi.mocked(showtimeApi.byCinema).mockResolvedValue(
+      schedule({ ...show(7, '2026-12-23T13:00:00'), format: 'TYPE_3D' }),
+    );
+    vi.mocked(bookingApi.momoPay).mockResolvedValue({ payUrl: 'https://pay', qrCodeUrl: 'momo-qr' } as never);
+    renderWithProviders(<CounterPage />);
+
+    await waitFor(() => expect(stageTitle()).toHaveTextContent('Phim A · 3D'));
+    expect(document.body.textContent).not.toContain('TYPE_');
+    await pick('B2');
+    fireEvent.click(screen.getByRole('button', { name: 'MoMo' }));
+    fireEvent.click(createButton());
+
+    expect(await screen.findByText(/Chờ khách thanh toán qua MoMo\./)).toBeInTheDocument();
+  });
+
+  it('có tiêu đề trang, khung đơn hàng có tên và phương thức thanh toán báo trạng thái chọn', async () => {
+    renderWithProviders(<CounterPage />);
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Bán vé tại quầy' })).toBeInTheDocument();
+    expect(screen.getByRole('complementary', { name: 'Đơn hàng' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Tiền mặt' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'MoMo' }));
+    expect(screen.getByRole('button', { name: 'MoMo' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Tiền mặt' })).toHaveAttribute('aria-pressed', 'false');
+  });
 });

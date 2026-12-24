@@ -46,10 +46,10 @@ const EMPTY: VoucherForm = {
 /** Turns a voucher's state into the status chip the design shows. */
 function statusOf(voucher: VoucherResponseDTO): { label: string; bg: string; fg: string } {
   const now = Date.now();
-  if (voucher.isDeleted) return { label: 'ĐÃ XÓA', bg: 'var(--surface-disabled)', fg: 'var(--ink-5)' };
+  if (voucher.isDeleted) return { label: 'ĐÃ XÓA', bg: 'var(--surface-disabled)', fg: 'var(--ink-3)' };
   if (voucher.usedCount >= voucher.quantity) return { label: 'HẾT LƯỢT', bg: 'var(--danger)', fg: '#fff' };
   if (new Date(voucher.expiredAt).getTime() <= now)
-    return { label: 'HẾT HẠN', bg: 'var(--surface-disabled)', fg: 'var(--ink-5)' };
+    return { label: 'HẾT HẠN', bg: 'var(--surface-disabled)', fg: 'var(--ink-3)' };
   if (!voucher.isActive) return { label: 'TẠM TẮT', bg: 'var(--line-strong)', fg: 'var(--ink-3)' };
   if (new Date(voucher.startAt).getTime() > now)
     return { label: 'CHƯA MỞ', bg: 'var(--info)', fg: 'var(--info-deep)' };
@@ -201,7 +201,7 @@ export default function AdminVouchersPage() {
                 <div className="table__row" style={{ gridTemplateColumns: GRID }} key={voucher.voucherId}>
                   <button
                     type="button"
-                    className="mono"
+                    className="mono hit-24"
                     style={{ fontWeight: 700, fontSize: 14, textAlign: 'left' }}
                     onClick={() => openEdit(voucher)}
                   >
@@ -258,6 +258,7 @@ export default function AdminVouchersPage() {
                     />
                     <button
                       type="button"
+                      className="hit-24"
                       aria-label={`Xóa ${voucher.code}`}
                       style={{ color: 'var(--danger-ink)', fontSize: 16 }}
                       onClick={() => {
@@ -304,7 +305,7 @@ export default function AdminVouchersPage() {
       </div>
 
       {/* ---- Create / edit ---- */}
-      <Modal open={modal !== null} onClose={() => setModal(null)} width={520}>
+      <Modal open={modal !== null} onClose={() => setModal(null)} width={520} labelledBy="voucher-modal-title">
         <form
           className="stack"
           style={{ gap: 14 }}
@@ -313,7 +314,7 @@ export default function AdminVouchersPage() {
             if (canSave) save.mutate();
           }}
         >
-          <span className="display" style={{ fontSize: 34 }}>
+          <span className="display" id="voucher-modal-title" style={{ fontSize: 34 }}>
             {modal === 'create' ? 'Tạo voucher' : 'Sửa voucher'}
           </span>
 

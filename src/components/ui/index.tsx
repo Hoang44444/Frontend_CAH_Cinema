@@ -163,7 +163,7 @@ const STATUS_STYLE: Record<string, { label: string; bg: string; fg: string }> = 
 
 export function StatusBadge({ status }: { status?: string | null }) {
   if (!status) return null;
-  const style = STATUS_STYLE[status] ?? { label: status, bg: 'var(--line-strong)', fg: 'var(--ink)' };
+  const style = STATUS_STYLE[status] ?? { label: 'KHÔNG RÕ', bg: 'var(--line-strong)', fg: 'var(--ink)' };
   return (
     <span className="badge" style={{ background: style.bg, color: style.fg }}>
       {style.label}
@@ -198,12 +198,12 @@ export function Card({
 
 /* ---------- Form fields ---------- */
 
-/** Names the controls inside a Field after its label. */
-const FieldLabelContext = createContext<string | undefined>(undefined);
+/** Names the controls inside a Field after its label, and describes them with its error or hint. */
+const FieldContext = createContext<{ labelId?: string; messageId?: string }>({});
 
-function useFieldLabel(own: { 'aria-label'?: string }) {
-  const labelId = useContext(FieldLabelContext);
-  return own['aria-label'] ? undefined : labelId;
+function useFieldAria(own: { 'aria-label'?: string }) {
+  const { labelId, messageId } = useContext(FieldContext);
+  return { 'aria-labelledby': own['aria-label'] ? undefined : labelId, 'aria-describedby': messageId };
 }
 
 export function Field({
@@ -219,7 +219,9 @@ export function Field({
   children: ReactNode;
   trailing?: ReactNode;
 }) {
-  const labelId = useId();
+  const id = useId();
+  const labelId = label ? id : undefined;
+  const messageId = error || hint ? `${id}-message` : undefined;
   return (
     <div className="field">
       {(label || trailing) && (
@@ -232,24 +234,29 @@ export function Field({
           {trailing}
         </div>
       )}
-      <FieldLabelContext.Provider value={label ? labelId : undefined}>
-        {isValidElement<{ 'aria-labelledby'?: string }>(children) && children.type === 'select' && label
-          ? cloneElement(children, { 'aria-labelledby': labelId })
+      <FieldContext.Provider value={{ labelId, messageId }}>
+        {isValidElement<{ 'aria-labelledby'?: string; 'aria-describedby'?: string }>(children) &&
+        children.type === 'select'
+          ? cloneElement(children, { 'aria-labelledby': labelId, 'aria-describedby': messageId })
           : children}
-      </FieldLabelContext.Provider>
-      {error ? <span className="field__error">{error}</span> : hint ? <span className="field__hint">{hint}</span> : null}
+      </FieldContext.Provider>
+      {messageId && (
+        <span className={error ? 'field__error' : 'field__hint'} id={messageId}>
+          {error || hint}
+        </span>
+      )}
     </div>
   );
 }
 
 export function Input({ small, className = '', ...rest }: InputHTMLAttributes<HTMLInputElement> & { small?: boolean }) {
-  const labelledBy = useFieldLabel(rest);
-  return <input className={`input${small ? ' input--sm' : ''} ${className}`.trim()} aria-labelledby={labelledBy} {...rest} />;
+  const aria = useFieldAria(rest);
+  return <input className={`input${small ? ' input--sm' : ''} ${className}`.trim()} {...aria} {...rest} />;
 }
 
 export function Textarea({ className = '', ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  const labelledBy = useFieldLabel(rest);
-  return <textarea className={`textarea ${className}`.trim()} aria-labelledby={labelledBy} {...rest} />;
+  const aria = useFieldAria(rest);
+  return <textarea className={`textarea ${className}`.trim()} {...aria} {...rest} />;
 }
 
 export function Toggle({
@@ -377,15 +384,13 @@ export function EmptyState({
   );
 }
 
-/** Renders a thrown error, surfacing the backend's own message and code. */
+/** Renders a thrown error, surfacing the backend's own message. */
 export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   const message = describeError(error);
-  const code = error instanceof ApiError ? error.code : null;
   return (
     <div className="state state--error">
       <span className="state__title">Không tải được dữ liệu</span>
       <span style={{ maxWidth: 520, textWrap: 'pretty' }}>{message}</span>
-      {code && <span className="mono" style={{ fontSize: 12, color: 'var(--ink-5)' }}>{code}</span>}
       {onRetry && (
         <Button variant="outline" size="xs" onClick={onRetry}>
           Thử lại

@@ -198,7 +198,7 @@ export default function CheckInPage() {
                       borderRadius: 10,
                       background:
                         result.foodDeliveredNow && result.foodItems?.length ? 'var(--accent)' : 'var(--surface-disabled)',
-                      color: result.foodDeliveredNow && result.foodItems?.length ? '#fff' : 'var(--ink-4)',
+                      color: result.foodDeliveredNow && result.foodItems?.length ? '#fff' : 'var(--ink-3)',
                     }}
                   >
                     {foodStatusLabel(result)}
@@ -211,7 +211,7 @@ export default function CheckInPage() {
       </div>
 
       {/* ---- Recent scans (this session) ---- */}
-      <aside className="staff-pane-right">
+      <aside className="staff-pane-right" aria-label="Lượt quét gần đây">
         <span className="kicker" style={{ paddingBottom: 8 }}>
           LƯỢT QUÉT GẦN ĐÂY
         </span>

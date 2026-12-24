@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { Button, StatusBadge, RatingBadge, Pill, EmptyState, RankBadge } from './index';
+import { ApiError } from '@/lib/http';
+import { Button, StatusBadge, RatingBadge, Pill, EmptyState, ErrorState, RankBadge, Field, Input, Textarea } from './index';
 
 describe('UI Components', () => {
   describe('Button', () => {
@@ -45,6 +46,12 @@ describe('UI Components', () => {
 
       rerender(<StatusBadge status="EXPIRED" />);
       expect(screen.getByText('HẾT HẠN')).toBeInTheDocument();
+    });
+
+    it('trạng thái lạ hiện "KHÔNG RÕ" thay vì mã nội bộ', () => {
+      render(<StatusBadge status="SOME_NEW_CODE" />);
+      expect(screen.getByText('KHÔNG RÕ')).toBeInTheDocument();
+      expect(screen.queryByText('SOME_NEW_CODE')).not.toBeInTheDocument();
     });
 
     it('returns null when status is empty', () => {
@@ -94,6 +101,53 @@ describe('UI Components', () => {
       expect(screen.getByText('Không có vé')).toBeInTheDocument();
       expect(screen.getByText('Bạn chưa mua vé nào')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Đặt vé ngay' })).toBeInTheDocument();
+    });
+  });
+
+  describe('ErrorState', () => {
+    it('hiện câu lỗi nhưng không hiện mã lỗi nội bộ', () => {
+      render(<ErrorState error={new ApiError(500, 'Máy chủ đang bận.', 'INTERNAL_ERROR', null)} />);
+      expect(screen.getByText('Máy chủ đang bận.')).toBeInTheDocument();
+      expect(screen.queryByText('INTERNAL_ERROR')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('Field', () => {
+    it('gắn câu lỗi và gợi ý vào ô bằng aria-describedby', () => {
+      render(
+        <>
+          <Field label="Kết thúc" error="Ngày không hợp lệ.">
+            <Input />
+          </Field>
+          <Field label="Diễn viên" hint="Phân cách bằng dấu phẩy.">
+            <Textarea />
+          </Field>
+          <Field label="Loại" hint="Chọn một loại.">
+            <select>
+              <option>A</option>
+            </select>
+          </Field>
+          <Field label="Tên">
+            <Input />
+          </Field>
+        </>,
+      );
+
+      expect(screen.getByLabelText('Kết thúc')).toHaveAccessibleDescription('Ngày không hợp lệ.');
+      expect(screen.getByLabelText('Diễn viên')).toHaveAccessibleDescription('Phân cách bằng dấu phẩy.');
+      expect(screen.getByLabelText('Loại')).toHaveAccessibleDescription('Chọn một loại.');
+      expect(screen.getByLabelText('Tên')).not.toHaveAttribute('aria-describedby');
+    });
+
+    it('không ghi đè aria-describedby hay aria-label do trang tự đặt', () => {
+      render(
+        <Field label="Ô" hint="Gợi ý của Field.">
+          <Input aria-label="Tên riêng" aria-describedby="rieng" />
+          <span id="rieng">Mô tả riêng.</span>
+        </Field>,
+      );
+
+      expect(screen.getByRole('textbox', { name: 'Tên riêng' })).toHaveAccessibleDescription('Mô tả riêng.');
     });
   });
 });
