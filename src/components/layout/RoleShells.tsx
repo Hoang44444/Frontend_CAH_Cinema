@@ -6,6 +6,14 @@ import { dowDate, hhmm } from '@/lib/format';
 import { Logo } from './SiteLayout';
 import './layout.css';
 
+const ROLE_LABEL: Record<string, string> = {
+  ROLE_ADMIN: 'Quản trị viên',
+  ROLE_STAFF: 'Nhân viên',
+  ROLE_USER: 'Khách hàng',
+};
+
+const roleLabel = (role?: string | null) => ROLE_LABEL[role ?? ''] ?? 'vai trò không rõ';
+
 /**
  * Blocks a subtree unless the signed-in account has the role the backend
  * requires (/api/v1/admin/** needs ROLE_ADMIN, /api/v1/staff/** needs
@@ -47,8 +55,8 @@ export function RequireRole({ role, children }: { role: 'user' | 'staff' | 'admi
             Không có quyền
           </span>
           <p style={{ color: 'var(--ink-4)', textWrap: 'pretty' }}>
-            Khu vực này yêu cầu quyền {role === 'admin' ? 'ROLE_ADMIN' : 'ROLE_STAFF hoặc ROLE_ADMIN'}. Tài
-            khoản hiện tại có quyền <span className="mono">{user?.role ?? '—'}</span>.
+            Khu vực này chỉ dành cho {role === 'admin' ? 'quản trị viên' : 'nhân viên và quản trị viên'}. Tài khoản
+            hiện tại là {roleLabel(user?.role)}.
           </p>
           <Link to="/" className="btn btn--outline btn--sm">
             Về trang chủ
@@ -112,7 +120,7 @@ export function AdminShell() {
           <Avatar name={user?.name} size={32} color="var(--accent-ink)" />
           <div className="stack">
             <span style={{ fontSize: 13, fontWeight: 600 }}>{user?.name}</span>
-            <span style={{ fontSize: 11, color: 'var(--ink-5)' }}>{user?.role}</span>
+            <span style={{ fontSize: 11, color: 'var(--ink-5)' }}>{roleLabel(user?.role)}</span>
           </div>
           <button
             type="button"

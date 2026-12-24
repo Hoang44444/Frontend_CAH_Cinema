@@ -24,7 +24,7 @@ import {
   toSeatPayload,
   type Grid,
 } from '@/lib/seatEditor';
-import { SEAT_TYPE_VI } from '@/lib/seatmap';
+import { seatTypeLabel } from '@/lib/seatmap';
 import { useToast } from '@/store/toast';
 import '@/components/seat/seatmap.css';
 import './admin.css';
@@ -43,7 +43,7 @@ const BRUSHES: Array<{ type: Brush; border: string; fill: string; style: 'solid'
 ];
 
 function typeLabel(type: string): string {
-  return type === EMPTY ? 'Ô trống' : (SEAT_TYPE_VI[type] ?? type);
+  return type === EMPTY ? 'Ô trống' : seatTypeLabel(type);
 }
 
 /** Phòng tạo sau cùng trong các phòng trùng tên. */

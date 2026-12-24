@@ -21,6 +21,10 @@ import './admin.css';
 
 const CATEGORIES: Array<'Tất cả' | FoodCategory> = ['Tất cả', 'Combo', 'Food', 'Drink'];
 
+const CATEGORY_LABEL: Record<string, string> = { Combo: 'Combo', Food: 'Đồ ăn', Drink: 'Thức uống' };
+
+const categoryLabel = (category: string) => (category === 'Tất cả' ? category : (CATEGORY_LABEL[category] ?? 'Khác'));
+
 interface FoodForm {
   name: string;
   description: string;
@@ -136,7 +140,7 @@ export default function AdminFoodsPage() {
         <div style={{ display: 'flex', gap: 6 }}>
           {CATEGORIES.map((value) => (
             <Pill key={value} active={tab === value} onClick={() => setTab(value)}>
-              {value}
+              {categoryLabel(value)}
             </Pill>
           ))}
         </div>
@@ -157,7 +161,7 @@ export default function AdminFoodsPage() {
                     <img className="food-admin__img" src={food.imageUrl} alt="" loading="lazy" />
                   ) : (
                     <div className="food-admin__img">
-                      <span className="food-admin__cat">{food.category}</span>
+                      <span className="food-admin__cat">{categoryLabel(food.category)}</span>
                     </div>
                   )}
                   <div className="food-admin__body">
@@ -204,7 +208,7 @@ export default function AdminFoodsPage() {
         )}
 
         <span className="note">
-          Tắt công tắc để ẩn món khỏi <span className="mono">GET /api/v1/foods</span> (danh sách khách hàng thấy).
+          Tắt công tắc để ẩn món khỏi danh sách khách hàng thấy.
         </span>
       </div>
 
@@ -256,9 +260,9 @@ export default function AdminFoodsPage() {
                 value={form.category}
                 onChange={(event) => setForm({ ...form, category: event.target.value as FoodCategory })}
               >
-                <option value="Combo">Combo</option>
-                <option value="Food">Food</option>
-                <option value="Drink">Drink</option>
+                <option value="Combo">{categoryLabel('Combo')}</option>
+                <option value="Food">{categoryLabel('Food')}</option>
+                <option value="Drink">{categoryLabel('Drink')}</option>
               </select>
             </Field>
           </div>

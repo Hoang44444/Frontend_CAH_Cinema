@@ -484,30 +484,7 @@
   width: 100%;
 }
 
-/* ---------- 5i Reconciliation ---------- */
-
-.recon-kpis {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 12px;
-}
-
-.recon-kpi {
-  border-radius: var(--r-lg);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  padding: 16px 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.recon-kpi__v {
-  font-family: var(--font-display);
-  font-weight: 900;
-  font-size: 38px;
-  line-height: 1;
-}
+/* ---------- 5i Reconciliation: dùng .split-2 và .list-row ---------- */
 
 @media (max-width: 1500px) {
   .kpi-grid {
@@ -526,8 +503,7 @@
     border-top: 1px solid var(--line);
   }
 
-  .split-2,
-  .recon-kpis {
+  .split-2 {
     grid-template-columns: minmax(0, 1fr);
   }
 }

@@ -1,5 +1,5 @@
 import type { SeatDTO } from '@/api/types';
-import { SEAT_TYPE_VI, buildSeatMap } from '@/lib/seatmap';
+import { buildSeatMap, seatTypeLabel } from '@/lib/seatmap';
 import type { SeatCell, SeatState, SeatTypeInfo } from '@/lib/seatmap';
 import { vnd } from '@/lib/format';
 import './seatmap.css';
@@ -164,8 +164,8 @@ function Seat({
       className="seatmap__seat"
       disabled={!selectable}
       aria-pressed={cell.state === 'selected'}
-      aria-label={`Ghế ${cell.name} — ${SEAT_TYPE_VI[cell.typeName] ?? cell.typeName} — ${LABEL[cell.state]}`}
-      title={`${cell.name} · ${SEAT_TYPE_VI[cell.typeName] ?? cell.typeName} · ${LABEL[cell.state]}`}
+      aria-label={`Ghế ${cell.name} — ${seatTypeLabel(cell.typeName)} — ${LABEL[cell.state]}`}
+      title={`${cell.name} · ${seatTypeLabel(cell.typeName)} · ${LABEL[cell.state]}`}
       onClick={() => onToggle(cell.seats)}
       style={{
         width,
@@ -203,7 +203,7 @@ export function SeatLegend({
                 className="seatmap__swatch"
                 style={{ background: 'var(--surface)', borderColor: TYPE_BORDER[type.typeName] ?? 'var(--seat-normal)' }}
               />
-              {SEAT_TYPE_VI[type.typeName] ?? type.typeName}
+              {seatTypeLabel(type.typeName)}
               {seatsPerPick > 1 ? ' (2 ghế)' : ''}
               {price > 0 ? <span style={{ color: 'var(--ink-5)' }}>{vnd(price)}</span> : null}
             </span>

@@ -163,7 +163,7 @@ const STATUS_STYLE: Record<string, { label: string; bg: string; fg: string }> = 
 
 export function StatusBadge({ status }: { status?: string | null }) {
   if (!status) return null;
-  const style = STATUS_STYLE[status] ?? { label: status, bg: 'var(--line-strong)', fg: 'var(--ink)' };
+  const style = STATUS_STYLE[status] ?? { label: 'KHÔNG RÕ', bg: 'var(--line-strong)', fg: 'var(--ink)' };
   return (
     <span className="badge" style={{ background: style.bg, color: style.fg }}>
       {style.label}
@@ -377,15 +377,13 @@ export function EmptyState({
   );
 }
 
-/** Renders a thrown error, surfacing the backend's own message and code. */
+/** Renders a thrown error, surfacing the backend's own message. */
 export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   const message = describeError(error);
-  const code = error instanceof ApiError ? error.code : null;
   return (
     <div className="state state--error">
       <span className="state__title">Không tải được dữ liệu</span>
       <span style={{ maxWidth: 520, textWrap: 'pretty' }}>{message}</span>
-      {code && <span className="mono" style={{ fontSize: 12, color: 'var(--ink-5)' }}>{code}</span>}
       {onRetry && (
         <Button variant="outline" size="xs" onClick={onRetry}>
           Thử lại

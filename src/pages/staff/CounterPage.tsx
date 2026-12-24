@@ -20,7 +20,7 @@ import {
   describeError,
 } from '@/components/ui';
 import { EMAIL_ERROR, isValidEmail } from '@/lib/email';
-import { hhmm, isoDate, mmss, startOfToday, vnd } from '@/lib/format';
+import { hhmm, isoDate, mmss, startOfToday, toMovieFormat, vnd } from '@/lib/format';
 import { ApiError } from '@/lib/http';
 import { PHONE_ERROR, isValidPhone, normalizePhone } from '@/lib/phone';
 import { estimateSeatTotal, getShowtimeMultiplier, seatNames } from '@/lib/seatmap';
@@ -125,7 +125,7 @@ export default function CounterPage() {
           startTime: show.startTime,
           endTime: show.endTime,
           roomName: show.roomName,
-          format: show.format,
+          format: toMovieFormat(show.format),
           basePrice: Number(show.basePrice),
           status: show.status,
         });
@@ -275,7 +275,7 @@ export default function CounterPage() {
       toast.success(
         settled
           ? `Đã thu ${vnd(booking.totalAmount)} — booking #${booking.bookingId} đã thanh toán.`
-          : `Đã tạo booking #${booking.bookingId} (${vnd(booking.totalAmount)}). Chờ khách thanh toán qua ${method}.`,
+          : `Đã tạo booking #${booking.bookingId} (${vnd(booking.totalAmount)}). Chờ khách thanh toán qua ${METHODS.find((item) => item.value === method)?.label ?? 'cổng thanh toán'}.`,
       );
       setUnpaidCash(null);
       resetOrder();

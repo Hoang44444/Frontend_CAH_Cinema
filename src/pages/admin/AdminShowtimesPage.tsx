@@ -16,6 +16,17 @@ const TOTAL_MINUTES = HOURS * 60;
 const FORMATS: MovieFormat[] = ['2D', '3D', 'IMAX'];
 const STATUSES: ShowtimeStatus[] = ['AVAILABLE', 'SOLD_OUT', 'HIDDEN', 'CANCELLED'];
 
+const STATUS_LABEL: Record<string, string> = {
+  AVAILABLE: 'Đang mở bán',
+  SOLD_OUT: 'Hết vé',
+  HIDDEN: 'Đang ẩn',
+  CANCELLED: 'Đã hủy',
+  CLOSED: 'Đã đóng',
+  FINISHED: 'Đã kết thúc',
+};
+
+const statusLabel = (status: string) => STATUS_LABEL[status] ?? 'Không rõ';
+
 /** Colour a lane block by its showtime status. */
 function blockStyle(status: string) {
   if (status === 'CANCELLED') {
@@ -289,7 +300,7 @@ export default function AdminShowtimesPage() {
                               color: style.color,
                             }}
                             onClick={() => setEditing(show)}
-                            title={`${show.movieTitle} · ${hhmm(show.startTime)}–${hhmm(show.endTime)} · ${show.status}`}
+                            title={`${show.movieTitle} · ${hhmm(show.startTime)}–${hhmm(show.endTime)} · ${statusLabel(show.status)}`}
                           >
                             <span className="timeline__block-title">{show.movieTitle}</span>
                             <span className="timeline__block-time">
@@ -325,8 +336,8 @@ export default function AdminShowtimesPage() {
 
           <span className="note">
             Khung giờ hiển thị {String(START_HOUR).padStart(2, '0')}:00–
-            {String(START_HOUR + HOURS).padStart(2, '0')}:00. Backend tự tính{' '}
-            <span className="mono">endTime</span> từ thời lượng phim, nên không cần nhập.
+            {String(START_HOUR + HOURS).padStart(2, '0')}:00. Giờ kết thúc được tính
+            tự động theo thời lượng phim.
           </span>
         </div>
 
@@ -429,7 +440,7 @@ export default function AdminShowtimesPage() {
                   {editing.movieTitle}
                 </span>
                 <span style={{ fontSize: 13, color: 'var(--ink-4)' }}>
-                  {editing.cinemaName} · {editing.roomName} · {toMovieFormat(editing.format)} · {editing.status}
+                  {editing.cinemaName} · {editing.roomName} · {toMovieFormat(editing.format)} · {statusLabel(editing.status)}
                 </span>
               </div>
               <button type="button" className="modal__close" aria-label="Đóng" onClick={() => setEditing(null)}>
@@ -467,16 +478,17 @@ export default function AdminShowtimesPage() {
                   setEditing({ ...editing, status: event.target.value as ShowtimeStatus })
                 }
               >
-                {STATUSES.map((status) => (
+                {/* Giữ cả trạng thái không nằm trong danh sách, để lưu không đổi nó ngoài ý muốn. */}
+                {[...new Set([...STATUSES, editing.status])].map((status) => (
                   <option key={status} value={status}>
-                    {status}
+                    {statusLabel(status)}
                   </option>
                 ))}
               </select>
             </Field>
 
             <span className="note">
-              Kết thúc hiện tại: {hhmm(editing.endTime)}. Backend tính lại endTime từ thời lượng phim khi đổi giờ.
+              Kết thúc hiện tại: {hhmm(editing.endTime)}. Đổi giờ bắt đầu thì giờ kết thúc được tính lại theo thời lượng phim.
             </span>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
@@ -558,8 +570,8 @@ export default function AdminShowtimesPage() {
           </Field>
 
           <div className="callout callout--danger">
-            Booking <span className="mono">PENDING</span> sẽ bị hủy ngay; booking đã thanh toán sinh nghĩa vụ
-            hoàn tiền. Thao tác này không thể hoàn tác.
+            Booking chưa thanh toán sẽ bị hủy ngay; booking đã thanh toán sẽ được tạo yêu cầu hoàn tiền. Thao tác
+            này không thể hoàn tác.
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>

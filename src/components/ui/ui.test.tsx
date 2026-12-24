@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { Button, StatusBadge, RatingBadge, Pill, EmptyState, RankBadge } from './index';
+import { ApiError } from '@/lib/http';
+import { Button, StatusBadge, RatingBadge, Pill, EmptyState, ErrorState, RankBadge } from './index';
 
 describe('UI Components', () => {
   describe('Button', () => {
@@ -45,6 +46,12 @@ describe('UI Components', () => {
 
       rerender(<StatusBadge status="EXPIRED" />);
       expect(screen.getByText('HẾT HẠN')).toBeInTheDocument();
+    });
+
+    it('trạng thái lạ hiện "KHÔNG RÕ" thay vì mã nội bộ', () => {
+      render(<StatusBadge status="SOME_NEW_CODE" />);
+      expect(screen.getByText('KHÔNG RÕ')).toBeInTheDocument();
+      expect(screen.queryByText('SOME_NEW_CODE')).not.toBeInTheDocument();
     });
 
     it('returns null when status is empty', () => {
@@ -94,6 +101,14 @@ describe('UI Components', () => {
       expect(screen.getByText('Không có vé')).toBeInTheDocument();
       expect(screen.getByText('Bạn chưa mua vé nào')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Đặt vé ngay' })).toBeInTheDocument();
+    });
+  });
+
+  describe('ErrorState', () => {
+    it('hiện câu lỗi nhưng không hiện mã lỗi nội bộ', () => {
+      render(<ErrorState error={new ApiError(500, 'Máy chủ đang bận.', 'INTERNAL_ERROR', null)} />);
+      expect(screen.getByText('Máy chủ đang bận.')).toBeInTheDocument();
+      expect(screen.queryByText('INTERNAL_ERROR')).not.toBeInTheDocument();
     });
   });
 });

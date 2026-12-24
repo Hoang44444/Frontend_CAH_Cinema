@@ -34,7 +34,7 @@ describe('AdminShowtimesPage', () => {
     renderWithProviders(<AdminShowtimesPage />);
 
     fireEvent.click(await screen.findByRole('button', { name: /Phim A/ }));
-    expect(screen.getByText('Rạp A · Phòng 1 · 2D · AVAILABLE')).toBeInTheDocument();
+    expect(screen.getByText('Rạp A · Phòng 1 · 2D · Đang mở bán')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Giá gốc (đ)'), { target: { value: '90000' } });
     fireEvent.click(screen.getByRole('button', { name: 'Lưu thay đổi' }));
 
@@ -43,5 +43,62 @@ describe('AdminShowtimesPage', () => {
         expect.objectContaining({ showtimeId: 9, format: '2D', basePrice: 90_000 }),
       ),
     );
+  });
+
+  const showWith = (status: string) =>
+    vi.mocked(showtimeApi.adminByRoom).mockResolvedValue([
+      {
+        showtimeId: 9, movieId: 3, movieTitle: 'Phim A', roomId: 2, roomName: 'Phòng 1', cinemaId: 1,
+        cinemaName: 'Rạp A', format: '2D', startTime: '2099-01-01T10:00:00', endTime: '2099-01-01T12:00:00',
+        basePrice: 85_000, status,
+      },
+    ] as never);
+  const block = () => screen.findByRole('button', { name: /Phim A/ });
+
+  it('trạng thái hiện bằng tiếng Việt, giá trị gửi đi vẫn là mã', async () => {
+    showWith('AVAILABLE');
+    renderWithProviders(<AdminShowtimesPage />);
+
+    expect(await block()).toHaveAttribute('title', 'Phim A · 10:00–12:00 · Đang mở bán');
+    fireEvent.click(await block());
+    const select = screen.getByLabelText('Trạng thái');
+    expect([...select.querySelectorAll('option')].map((option) => [option.value, option.textContent])).toEqual([
+      ['AVAILABLE', 'Đang mở bán'],
+      ['SOLD_OUT', 'Hết vé'],
+      ['HIDDEN', 'Đang ẩn'],
+      ['CANCELLED', 'Đã hủy'],
+    ]);
+    fireEvent.change(select, { target: { value: 'HIDDEN' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu thay đổi' }));
+    await waitFor(() =>
+      expect(showtimeApi.adminUpdate).toHaveBeenCalledWith(expect.objectContaining({ status: 'HIDDEN' })),
+    );
+  });
+
+  it('trạng thái lạ hiện "Không rõ" và được giữ nguyên khi lưu', async () => {
+    showWith('NEW_STATE');
+    renderWithProviders(<AdminShowtimesPage />);
+
+    expect(await block()).toHaveAttribute('title', 'Phim A · 10:00–12:00 · Không rõ');
+    fireEvent.click(await block());
+    expect(screen.getByLabelText('Trạng thái')).toHaveDisplayValue('Không rõ');
+    expect(document.body.textContent).not.toContain('NEW_STATE');
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu thay đổi' }));
+    await waitFor(() =>
+      expect(showtimeApi.adminUpdate).toHaveBeenCalledWith(expect.objectContaining({ status: 'NEW_STATE' })),
+    );
+  });
+
+  it('các ghi chú không nhắc tên hệ thống hay mã nội bộ', async () => {
+    showWith('AVAILABLE');
+    renderWithProviders(<AdminShowtimesPage />);
+    const tech = /backend|endTime|PENDING/i;
+
+    fireEvent.click(await block());
+    expect(document.body.textContent).not.toMatch(tech);
+    fireEvent.click(screen.getByRole('button', { name: 'Đóng' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Hủy theo phòng' }));
+    expect(document.body.textContent).not.toMatch(tech);
+    expect(screen.getByText(/Booking chưa thanh toán sẽ bị hủy ngay/)).toBeInTheDocument();
   });
 });

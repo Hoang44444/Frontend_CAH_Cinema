@@ -168,6 +168,8 @@ export const SEAT_TYPE_VI: Record<string, string> = {
   AISLE: 'Lối đi',
 };
 
+export const seatTypeLabel = (typeName: string): string => SEAT_TYPE_VI[typeName] ?? 'Loại khác';
+
 /**
  * Calculates showtime price multiplier based on format and time slot.
  * Fallback for when the backend sends no seat price: mirrors PriceConfigService

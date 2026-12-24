@@ -53,7 +53,7 @@ export default function AdminReconciliationPage() {
     onSuccess: (data) => {
       setRefund(data);
       setRefundError(null);
-      toast.success(data.message ?? 'Đã nhận xử lý refund.');
+      toast.success(data.message ?? 'Đã nhận xử lý yêu cầu hoàn tiền.');
     },
     onError: (error) => {
       setRefund(null);
@@ -77,12 +77,8 @@ export default function AdminReconciliationPage() {
       <div className="admin-page">
         {/* What the backend does not expose yet */}
         <div className="callout callout--notice">
-          <b>Chưa có API cho hai hàng đợi của màn hình này.</b> Backend chưa expose endpoint nào để liệt kê
-          booking/refund cần đối soát, và module <span className="mono">outbox</span> hiện chỉ có ở tầng domain
-          (<span className="mono">modules/outbox/domain</span>) mà không có controller. Các KPI và bảng “Cần đối
-          soát” / “Hàng đợi email” vì vậy không được dựng từ dữ liệu giả — cần thêm ở backend, ví dụ{' '}
-          <span className="mono">GET /api/v1/admin/reconciliation</span> và{' '}
-          <span className="mono">GET /api/v1/admin/outbox</span>.
+          Trang này chưa liệt kê được các khoản cần đối soát và email gửi lỗi. Hãy tra theo mã booking hoặc mã
+          hoàn tiền.
         </div>
 
         <div className="split-2">
@@ -92,9 +88,7 @@ export default function AdminReconciliationPage() {
               <div className="stack" style={{ gap: 4 }}>
                 <span style={{ fontWeight: 700, fontSize: 16 }}>Tra một booking</span>
                 <span className="note">
-                  Dùng <span className="mono">GET /api/v1/staff/bookings/&#123;id&#125;/cancellation-quote</span>{' '}
-                  — endpoint duy nhất cho phép admin xem số tiền net, tỷ lệ hoàn và lý do chặn hủy của một
-                  booking bất kỳ.
+                  Xem số tiền sau giảm giá, tỷ lệ hoàn và lý do không hủy được của một booking.
                 </span>
               </div>
 
@@ -141,11 +135,11 @@ export default function AdminReconciliationPage() {
                     <span>{quote.hoursUntilShowtime.toFixed(1)} giờ</span>
                   </div>
                   <div className="list-row">
-                    <span style={{ color: 'var(--ink-4)' }}>Tiền vé net</span>
+                    <span style={{ color: 'var(--ink-4)' }}>Tiền vé sau giảm giá</span>
                     <span className="mono">{vnd(quote.netSeatAmount)}</span>
                   </div>
                   <div className="list-row">
-                    <span style={{ color: 'var(--ink-4)' }}>Tiền đồ ăn net</span>
+                    <span style={{ color: 'var(--ink-4)' }}>Tiền đồ ăn sau giảm giá</span>
                     <span className="mono">{vnd(quote.netFoodAmount)}</span>
                   </div>
                   <div className="list-row">
@@ -174,10 +168,10 @@ export default function AdminReconciliationPage() {
           <Card flat style={{ padding: '20px 22px' }}>
             <div className="stack" style={{ gap: 14 }}>
               <div className="stack" style={{ gap: 4 }}>
-                <span style={{ fontWeight: 700, fontSize: 16 }}>Xử lý một refund</span>
+                <span style={{ fontWeight: 700, fontSize: 16 }}>Xử lý một yêu cầu hoàn tiền</span>
                 <span className="note">
-                  <span className="mono">POST /staff/refunds/&#123;id&#125;/claim</span> nhận xử lý (atomic), sau
-                  đó <span className="mono">/confirm-cash-payout</span> xác nhận đã chi tiền.
+                  Nhận xử lý theo mã hoàn tiền (mỗi yêu cầu chỉ một người nhận được), đưa tiền cho khách rồi xác
+                  nhận đã chi.
                 </span>
               </div>
 
@@ -192,11 +186,11 @@ export default function AdminReconciliationPage() {
                 <Input
                   small
                   inputMode="numeric"
-                  placeholder="Mã refund"
+                  placeholder="Mã hoàn tiền"
                   value={refundInput}
                   onChange={(event) => setRefundInput(event.target.value)}
                   style={{ maxWidth: 220, background: 'var(--surface-muted)' }}
-                  aria-label="Mã refund"
+                  aria-label="Mã hoàn tiền"
                 />
                 <Button type="submit" variant="dark" size="xs" loading={claim.isPending}>
                   Nhận xử lý
@@ -208,7 +202,7 @@ export default function AdminReconciliationPage() {
               {refund ? (
                 <div className="stack" style={{ gap: 10 }}>
                   <div className="list-row">
-                    <span style={{ color: 'var(--ink-4)' }}>Refund</span>
+                    <span style={{ color: 'var(--ink-4)' }}>Mã hoàn tiền</span>
                     <span className="mono" style={{ fontWeight: 700 }}>
                       RF-{refund.refundId}
                     </span>
@@ -238,48 +232,21 @@ export default function AdminReconciliationPage() {
                     refund.status === 'UNKNOWN' ||
                     refund.status === 'REVIEW_REQUIRED') && (
                     <div className="callout callout--danger">
-                      Trạng thái <span className="mono">{refund.status}</span> cần đối soát thủ công với cổng
-                      thanh toán trước khi chi tiền.
+                      Yêu cầu này cần đối soát thủ công với cổng thanh toán trước khi chi tiền.
                     </div>
                   )}
                 </div>
               ) : (
                 <EmptyState
-                  title="Chưa chọn refund"
-                  description="Nhập mã refund để nhận xử lý và xem số tiền phải chi."
+                  title="Chưa chọn yêu cầu hoàn tiền"
+                  description="Nhập mã hoàn tiền để nhận xử lý và xem số tiền phải chi."
                 />
               )}
             </div>
           </Card>
         </div>
 
-        {/* ---- Placeholders for the two missing queues ---- */}
-        <div className="recon-kpis">
-          {[
-            'Refund thất bại / không rõ',
-            'Tiền về muộn chờ hoàn',
-            'Booking cũ cần rà soát',
-            'Email lỗi (24h)',
-          ].map((label) => (
-            <div className="recon-kpi" key={label}>
-              <span style={{ fontSize: 12, color: 'var(--ink-4)', fontWeight: 600 }}>{label}</span>
-              <span className="recon-kpi__v" style={{ color: 'var(--ink-6)' }}>
-                —
-              </span>
-              <span style={{ fontSize: 11, color: 'var(--ink-5)' }}>chưa có endpoint</span>
-            </div>
-          ))}
-        </div>
-
-        <Card flat style={{ padding: '20px 22px' }}>
-          <div className="stack" style={{ gap: 10 }}>
-            <span style={{ fontWeight: 700, fontSize: 15 }}>Hàng đợi email (outbox)</span>
-            <EmptyState
-              title="Chưa thể hiển thị"
-              description="Cần một endpoint liệt kê OutboxEvent (event type, người nhận, số lần thử, trạng thái SENT/RETRY/FAILED/PENDING). Trạng thái gửi email độc lập với trạng thái tiền/vé."
-            />
-          </div>
-        </Card>
+        {/* Hai hàng đợi còn thiếu (đối soát, email) chưa có API nên không vẽ ô giữ chỗ. */}
       </div>
     </>
   );
