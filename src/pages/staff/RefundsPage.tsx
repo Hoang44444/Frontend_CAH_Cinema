@@ -246,7 +246,7 @@ export default function RefundsPage() {
   });
 
   return (
-    <div className="staff-two" style={{ gridTemplateColumns: 'minmax(0, 1fr) 400px' }}>
+    <div className="staff-two staff-two--refunds">
       <div className="refund-page">
         <div className="row-between" style={{ alignItems: 'flex-end', flexWrap: 'wrap', gap: 12 }}>
           <h1 className="display" style={{ fontSize: 44 }}>
@@ -345,7 +345,7 @@ export default function RefundsPage() {
         )}
 
         <div className="table">
-          <div className="table__head" style={{ gridTemplateColumns: '110px 1.4fr 1fr 110px 140px' }}>
+          <div className="table__head refund-row">
             <span>MÃ HOÀN</span>
             <span>KHÁCH · BOOKING</span>
             <span>LÝ DO</span>
@@ -377,8 +377,7 @@ export default function RefundsPage() {
               <button
                 type="button"
                 key={row.refundId}
-                className="table__row table__row--clickable"
-                style={{ gridTemplateColumns: '110px 1.4fr 1fr 110px 140px' }}
+                className="table__row table__row--clickable refund-row"
                 data-selected={row.refundId === selectedId}
                 onClick={() => setSelectedId(row.refundId)}
               >
