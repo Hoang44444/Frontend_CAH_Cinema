@@ -54,6 +54,7 @@ import type {
   SeatTypeDTO,
   ShowtimeDetailDTO,
   Slice,
+  StaffRefundDTO,
   StripeCheckoutResponse,
   UpdateOrCreateMovieDTO,
   UpdatePriceConfigRequest,
@@ -270,6 +271,9 @@ export const staffApi = {
 
   cancelBooking: (bookingId: number, payload: CancelBookingRequestDTO) =>
     http.post<CancelBookingResponseDTO>(`${V1}/staff/bookings/${bookingId}/cancel`, payload),
+
+  /** Every REQUESTED or PROCESSING refund, whichever counter raised it. */
+  listRefunds: () => http.get<StaffRefundDTO[]>(`${V1}/staff/refunds`),
 
   /** Atomic claim — only one staff member can own a refund. */
   claimRefund: (refundId: number) =>

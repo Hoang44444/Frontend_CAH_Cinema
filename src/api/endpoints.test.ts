@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { cinemaApi } from './endpoints';
+import { cinemaApi, staffApi } from './endpoints';
 
 const fetchMock = vi.fn();
 
@@ -18,4 +18,9 @@ it('gửi id trong body khi sửa rạp, thêm phòng và đổi tên phòng', a
     { cinemaId: 3, roomName: 'Phòng 1' },
     { roomId: 9, roomName: 'Phòng 2' },
   ]);
+});
+
+it('lấy danh sách yêu cầu hoàn tiền cho quầy', async () => {
+  await staffApi.listRefunds();
+  expect(fetchMock.mock.calls.map(([url, init]) => [init.method, url])).toEqual([['GET', '/api/v1/staff/refunds']]);
 });
