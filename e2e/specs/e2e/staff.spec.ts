@@ -49,5 +49,5 @@ test('CHI-01, CHI-02 soát vé lần đầu qua, quét lại bị từ chối @P
   await input.fill(code);
   await submit.click();
   await expect(staff.getByText('Không hợp lệ', { exact: true })).toBeVisible();
-  await expect(staff.getByText('Vé này đã được check-in trước đó').first()).toBeVisible();
+  await expect(staff.getByText('Vé này đã được soát trước đó').first()).toBeVisible();
 });
