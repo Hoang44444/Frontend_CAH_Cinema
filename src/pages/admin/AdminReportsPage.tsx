@@ -6,6 +6,11 @@ import { Card, EmptyState, ErrorState, Input, Loading } from '@/components/ui';
 import { addDays, count, ddmm, isoDate, startOfToday, vnd, vndCompact } from '@/lib/format';
 import './admin.css';
 
+/** Chiều cao cột so với đỉnh của chính thang đó; đỉnh bằng 0 thì cột cao 0. */
+function barHeight(value: number, peak: number): string {
+  return `${peak > 0 ? (Math.max(0, Number(value)) / peak) * 100 : 0}%`;
+}
+
 /** 5a — business overview for a date range (max 366 days server-side). */
 export default function AdminReportsPage() {
   const [from, setFrom] = useState(() => isoDate(addDays(startOfToday(), -29)));
@@ -37,7 +42,9 @@ export default function AdminReportsPage() {
   });
 
   const rows = daily.data ?? [];
-  const peak = useMemo(() => Math.max(1, ...rows.map((row) => Number(row.revenue))), [rows]);
+  // Doanh thu và số vé khác đơn vị, nên mỗi loại có đỉnh riêng.
+  const peakRevenue = useMemo(() => Math.max(0, ...rows.map((row) => Number(row.revenue))), [rows]);
+  const peakTickets = useMemo(() => Math.max(0, ...rows.map((row) => Number(row.ticketCount))), [rows]);
   const topMovieRevenue = useMemo(
     () => Math.max(1, ...(byMovie.data ?? []).map((row) => Number(row.ticketRevenue))),
     [byMovie.data],
@@ -135,11 +142,11 @@ export default function AdminReportsPage() {
                   <div className="legend-row">
                     <span className="legend-row__item">
                       <span className="legend-row__swatch" style={{ background: 'var(--accent)' }} />
-                      Doanh thu
+                      {rows.length > 0 ? `Doanh thu (cao nhất ${vnd(peakRevenue)})` : 'Doanh thu'}
                     </span>
                     <span className="legend-row__item">
                       <span className="legend-row__swatch" style={{ background: 'var(--seat-couple)' }} />
-                      Số vé
+                      {rows.length > 0 ? `Số vé (cao nhất ${count(peakTickets)} vé)` : 'Số vé'}
                     </span>
                   </div>
                 </div>
@@ -152,22 +159,25 @@ export default function AdminReportsPage() {
                   <EmptyState title="Không có dữ liệu" description="Chưa có doanh thu trong khoảng ngày đã chọn." />
                 ) : (
                   <>
-                    <div className="chart">
-                      {rows.map((row) => {
-                        const revenuePct = (Number(row.revenue) / peak) * 100;
-                        // Ticket count drawn as a proportional cap on the bar.
-                        const ticketPct = revenuePct * 0.34;
-                        return (
+                    <div className="chart" style={{ ['--days' as string]: rows.length }}>
+                      {rows.map((row) => (
+                        <div
+                          className="chart__col"
+                          key={row.date}
+                          title={`${ddmm(row.date)} · ${vnd(row.revenue)} · ${row.ticketCount} vé`}
+                        >
                           <div
-                            className="chart__col"
-                            key={row.date}
-                            title={`${ddmm(row.date)} · ${vnd(row.revenue)} · ${row.ticketCount} vé`}
-                          >
-                            <div className="chart__bar chart__bar--top" style={{ height: `${ticketPct}%` }} />
-                            <div className="chart__bar" style={{ height: `${revenuePct}%` }} />
-                          </div>
-                        );
-                      })}
+                            className="chart__bar"
+                            data-testid="chart-bar-revenue"
+                            style={{ height: barHeight(row.revenue, peakRevenue) }}
+                          />
+                          <div
+                            className="chart__bar chart__bar--tickets"
+                            data-testid="chart-bar-tickets"
+                            style={{ height: barHeight(row.ticketCount, peakTickets) }}
+                          />
+                        </div>
+                      ))}
                     </div>
                     <div className="chart__axis">
                       <span>{ddmm(rows[0]?.date)}</span>
