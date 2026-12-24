@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { cinemaApi, foodApi, showtimeApi, seatApi, staffApi } from '@/api/endpoints';
+import { bookingApi, cinemaApi, foodApi, showtimeApi, staffApi } from '@/api/endpoints';
 import type {
   BookingPaymentMethod,
+  CreateBookingResponseDTO,
   CustomerLookupResponseDTO,
   CustomerType,
-  SeatDTO,
 } from '@/api/types';
 import { SeatMap } from '@/components/seat/SeatMap';
 import {
@@ -19,9 +19,18 @@ import {
   Segmented,
   describeError,
 } from '@/components/ui';
-import { hhmm, isoDate, startOfToday, vnd } from '@/lib/format';
-import { estimateSeatTotal, getShowtimeMultiplier, seatName } from '@/lib/seatmap';
+import { hhmm, isoDate, mmss, startOfToday, vnd } from '@/lib/format';
+import { ApiError } from '@/lib/http';
+import { estimateSeatTotal, getShowtimeMultiplier, seatNames } from '@/lib/seatmap';
+import { unlockSeats, useSeatHold } from '@/lib/useSeatHold';
+import { useAuth } from '@/store/auth';
+import { counterOrdersStore } from '@/store/counterOrders';
+import type { CashOrder, QrOrder } from '@/store/counterOrders';
+import { counterHoldStore } from '@/store/seatHold';
 import { useToast } from '@/store/toast';
+import { QrPayment } from './QrPayment';
+import { qrOutcome } from './QrPayment';
+import type { QrResult } from './QrPayment';
 import './staff.css';
 
 const METHODS: Array<{ value: BookingPaymentMethod; label: string }> = [
@@ -30,16 +39,23 @@ const METHODS: Array<{ value: BookingPaymentMethod; label: string }> = [
   { value: 'MOMO', label: 'MoMo' },
 ];
 
+/** Confirming again can't succeed after these: the booking no longer stands. */
+const DEAD_ORDER_CODES = ['BOOKING_EXPIRED', 'BOOKING_INVALID_STATUS', 'SEAT_ALREADY_BOOKED'];
+
 /** 4a — counter sales: pick a showtime, pick seats, take payment. */
 export default function CounterPage() {
   const toast = useToast();
 
-  const [cinemaId, setCinemaId] = useState<number | null>(null);
-  const [showtimeId, setShowtimeId] = useState<number | null>(null);
-  const [selected, setSelected] = useState<SeatDTO[]>([]);
+  const { user } = useAuth();
+  const [restored] = useState(() => counterOrdersStore.get(user?.userId));
+  const [cinemaId, setCinemaId] = useState<number | null>(restored?.cash?.cinemaId ?? null);
+  const [showtimeId, setShowtimeId] = useState<number | null>(restored?.cash?.showtimeId ?? null);
   const [customerType, setCustomerType] = useState<CustomerType>('WALK_IN');
   const [method, setMethod] = useState<BookingPaymentMethod>('CASH');
   const [quantities, setQuantities] = useState<Record<number, number>>({});
+  const [unpaidCash, setUnpaidCash] = useState<CashOrder | null>(restored?.cash ?? null);
+  const [qrOrders, setQrOrders] = useState<QrOrder[]>(restored?.qr ?? []);
+  const [openQrId, setOpenQrId] = useState<number | null>(null);
 
   // Walk-in contact details
   const [contactName, setContactName] = useState('');
@@ -50,6 +66,11 @@ export default function CounterPage() {
   const [lookupEmail, setLookupEmail] = useState('');
   const [member, setMember] = useState<CustomerLookupResponseDTO | null>(null);
   const [lookupError, setLookupError] = useState<string | null>(null);
+
+  const userId = user?.userId;
+  useEffect(() => {
+    if (userId !== undefined) counterOrdersStore.save({ userId, cash: unpaidCash, qr: qrOrders });
+  }, [userId, unpaidCash, qrOrders]);
 
   const today = useMemo(() => isoDate(startOfToday()), []);
 
@@ -107,25 +128,21 @@ export default function CounterPage() {
 
   const current = shows.find((show) => show.showtimeId === showtimeId) ?? null;
 
-  const seats = useQuery({
-    queryKey: ['seats', showtimeId],
-    queryFn: () => seatApi.byShowtime(showtimeId!),
-    enabled: showtimeId !== null,
-  });
+  const hold = useSeatHold(showtimeId, { store: counterHoldStore, keepOnLeave: false });
+  const { seats } = hold;
+  // While a cash order is unsettled the screen shows that order, not a new selection.
+  const selected = unpaidCash?.seats ?? hold.selected;
 
   const foods = useQuery({ queryKey: ['foods'], queryFn: foodApi.list });
-
-  // Reset the basket whenever the showtime changes.
-  useEffect(() => {
-    setSelected([]);
-  }, [showtimeId]);
 
   const showtimeMultiplier = useMemo(
     () => getShowtimeMultiplier(current?.format, current?.startTime),
     [current?.format, current?.startTime],
   );
-  const seatTotal = estimateSeatTotal(current?.basePrice ?? 0, selected, showtimeMultiplier);
-  const foodTotal = (foods.data ?? []).reduce(
+  const seatTotal =
+    unpaidCash?.booking.seatSubtotal ??
+    estimateSeatTotal(current?.basePrice ?? 0, selected, showtimeMultiplier);
+  const foodTotal = unpaidCash?.booking.foodSubtotal ?? (foods.data ?? []).reduce(
     (sum, food) => sum + Number(food.price) * (quantities[food.foodId] ?? 0),
     0,
   );
@@ -153,7 +170,6 @@ export default function CounterPage() {
   }
 
   function resetOrder() {
-    setSelected([]);
     setQuantities({});
     setContactName('');
     setContactPhone('');
@@ -162,41 +178,71 @@ export default function CounterPage() {
     setMember(null);
   }
 
+  async function confirmCash(order: CashOrder) {
+    try {
+      await staffApi.confirmPayment(order.booking.bookingId, { paymentRef: order.paymentRef, gateway: 'CASH' });
+    } catch (error) {
+      if (error instanceof ApiError && DEAD_ORDER_CODES.includes(error.code ?? '')) {
+        setUnpaidCash(null);
+        void unlockSeats(order.showtimeId, order.seats).then(() => seats.refetch());
+      }
+      throw error;
+    }
+  }
+
   /**
    * Creates the counter booking. For cash the sale is settled immediately with
-   * confirm-payment; the QR gateways stay PENDING until their IPN lands.
+   * confirm-payment; the QR gateways stay PENDING until their IPN lands. When only
+   * the confirmation failed, running it again settles that same booking.
    */
   const createOrder = useMutation({
     mutationFn: async () => {
-      if (!showtimeId) throw new Error('Chưa chọn suất chiếu.');
-      if (selected.length === 0) throw new Error('Chưa chọn ghế.');
-      if (customerType === 'REGISTERED' && !member) {
-        throw new Error('Chưa tra được khách thành viên. Nhập email và bấm Tìm.');
+      if (unpaidCash) {
+        await confirmCash(unpaidCash);
+        return { booking: unpaidCash.booking, settled: true };
       }
 
-      const booking = await staffApi.createBooking({
-        showtimeId,
-        customerType,
-        customerId: customerType === 'REGISTERED' ? member!.userId : null,
-        contactName: customerType === 'WALK_IN' ? contactName.trim() || null : member!.name,
-        contactEmail: customerType === 'WALK_IN' ? contactEmail.trim() || null : member!.email,
-        contactPhone: customerType === 'WALK_IN' ? contactPhone.trim() || null : member!.phone,
-        seatIds: selected.map((seat) => seat.seatId),
-        paymentMethod: method,
-        foodItems: Object.entries(quantities).map(([foodId, quantity]) => ({
-          foodId: Number(foodId),
-          quantity,
-        })),
-      });
+      const picked = hold.selected;
+      hold.freeze();
+      let booking: CreateBookingResponseDTO;
+      try {
+        booking = await staffApi.createBooking({
+          showtimeId: showtimeId!,
+          customerType,
+          customerId: customerType === 'REGISTERED' ? member!.userId : null,
+          contactName: customerType === 'WALK_IN' ? contactName.trim() || null : member!.name,
+          contactEmail: customerType === 'WALK_IN' ? contactEmail.trim() || null : member!.email,
+          contactPhone: customerType === 'WALK_IN' ? contactPhone.trim() || null : member!.phone,
+          seatIds: picked.map((seat) => seat.seatId),
+          paymentMethod: method,
+          foodItems: Object.entries(quantities).map(([foodId, quantity]) => ({
+            foodId: Number(foodId),
+            quantity,
+          })),
+        });
+      } catch (error) {
+        void hold.release();
+        throw error;
+      }
+      hold.handOver();
 
       if (method === 'CASH') {
-        await staffApi.confirmPayment(booking.bookingId, {
+        const order: CashOrder = {
+          booking,
+          cinemaId: cinemaId!,
+          showtimeId: showtimeId!,
+          seats: picked,
           paymentRef: `CASH-${booking.bookingId}-${Date.now()}`,
-          gateway: 'CASH',
-        });
+        };
+        setUnpaidCash(order);
+        await confirmCash(order);
         return { booking, settled: true };
       }
 
+      if (method === 'VNPAY' || method === 'MOMO') {
+        setQrOrders((orders) => [...orders, { booking, method }]);
+        setOpenQrId(booking.bookingId);
+      }
       return { booking, settled: false };
     },
     onSuccess: ({ booking, settled }) => {
@@ -205,65 +251,117 @@ export default function CounterPage() {
           ? `Đã thu ${vnd(booking.totalAmount)} — booking #${booking.bookingId} đã thanh toán.`
           : `Đã tạo booking #${booking.bookingId} (${vnd(booking.totalAmount)}). Chờ khách thanh toán qua ${method}.`,
       );
+      setUnpaidCash(null);
       resetOrder();
+      void seats.refetch();
+    },
+    onError: (error) => toast.error(error),
+    onSettled: () => {
+      submitting.current = false;
+    },
+  });
+
+  // The button only turns disabled after a re-render; the ref stops clicks that land before it.
+  const submitting = useRef(false);
+  function submitOrder() {
+    if (submitting.current) return;
+    if (!unpaidCash && customerType === 'REGISTERED' && !member) {
+      toast.error(new Error('Chưa tra được khách thành viên. Nhập email và bấm Tìm.'));
+      return;
+    }
+    submitting.current = true;
+    createOrder.mutate();
+  }
+
+  /** Lets staff change an order whose cash was not recorded, unless it turns out it was. */
+  const dropOrder = useMutation({
+    mutationFn: async (order: CashOrder) => {
+      const { status } = await bookingApi.status(order.booking.bookingId);
+      const paid = status === 'PAID' || status === 'CHECKED_IN';
+      if (!paid) await unlockSeats(order.showtimeId, order.seats);
+      return paid;
+    },
+    onSuccess: (paid, { booking }) => {
+      setUnpaidCash(null);
+      if (paid) {
+        toast.success(`Đã thu ${vnd(booking.totalAmount)} — booking #${booking.bookingId} đã thanh toán.`);
+        resetOrder();
+      } else {
+        toast.show(`Đã bỏ đơn #${booking.bookingId}, không thu tiền đơn này. Chọn lại ghế để tạo đơn mới.`);
+      }
       void seats.refetch();
     },
     onError: (error) => toast.error(error),
   });
 
+  function finishQr({ booking }: QrOrder, { status, seen }: QrResult) {
+    setQrOrders((orders) => orders.filter((order) => order.booking.bookingId !== booking.bookingId));
+    setOpenQrId((id) => (id === booking.bookingId ? null : id));
+    if (!seen) {
+      const { paid, message } = qrOutcome(status);
+      toast.show(`Đơn #${booking.bookingId} (${vnd(booking.totalAmount)}): ${message}`, paid ? 'success' : 'error');
+    }
+    void seats.refetch();
+  }
+
+  // What is being charged must not drift from what is on screen.
+  const locked = createOrder.isPending || unpaidCash !== null;
+
   return (
     <div className="staff-counter">
       {/* ---- Today's showtimes ---- */}
       <div className="staff-pane-left">
-        <div className="counter-shows">
-          <span className="display" style={{ fontSize: 24, fontWeight: 800 }}>
-            Suất hôm nay
-          </span>
-          <select
-            className="input input--sm"
-            value={cinemaId ?? ''}
-            onChange={(event) => {
-              setCinemaId(Number(event.target.value));
-              setShowtimeId(null);
-            }}
-            aria-label="Chọn rạp"
-          >
-            {cinemas.data?.map((cinema) => (
-              <option key={cinema.cinemaId} value={cinema.cinemaId}>
-                {cinema.name}
-              </option>
-            ))}
-          </select>
-        </div>
+        <fieldset className="counter-lock" disabled={locked}>
+          <div className="counter-shows">
+            <span className="display" style={{ fontSize: 24, fontWeight: 800 }}>
+              Suất hôm nay
+            </span>
+            <select
+              className="input input--sm"
+              value={cinemaId ?? ''}
+              onChange={(event) => {
+                setCinemaId(Number(event.target.value));
+                setShowtimeId(null);
+              }}
+              aria-label="Chọn rạp"
+            >
+              {cinemas.data?.map((cinema) => (
+                <option key={cinema.cinemaId} value={cinema.cinemaId}>
+                  {cinema.name}
+                </option>
+              ))}
+            </select>
+          </div>
 
-        <div className="counter-shows__list">
-          {schedule.isLoading ? (
-            <Loading inline />
-          ) : schedule.isError ? (
-            <ErrorState error={schedule.error} onRetry={() => void schedule.refetch()} />
-          ) : shows.length === 0 ? (
-            <EmptyState title="Không có suất hôm nay" description="Rạp này chưa có suất chiếu trong ngày." />
-          ) : (
-            shows.map((show) => (
-              <button
-                type="button"
-                className="show-row"
-                key={show.showtimeId}
-                data-active={show.showtimeId === showtimeId}
-                onClick={() => setShowtimeId(show.showtimeId)}
-              >
-                <span className="show-row__time">{hhmm(show.startTime)}</span>
-                <span className="show-row__body">
-                  <span className="show-row__movie">{show.movieTitle}</span>
-                  <span className="show-row__room">
-                    {show.roomName} · {show.format}
+          <div className="counter-shows__list">
+            {schedule.isLoading ? (
+              <Loading inline />
+            ) : schedule.isError ? (
+              <ErrorState error={schedule.error} onRetry={() => void schedule.refetch()} />
+            ) : shows.length === 0 ? (
+              <EmptyState title="Không có suất hôm nay" description="Rạp này chưa có suất chiếu trong ngày." />
+            ) : (
+              shows.map((show) => (
+                <button
+                  type="button"
+                  className="show-row"
+                  key={show.showtimeId}
+                  data-active={show.showtimeId === showtimeId}
+                  onClick={() => setShowtimeId(show.showtimeId)}
+                >
+                  <span className="show-row__time">{hhmm(show.startTime)}</span>
+                  <span className="show-row__body">
+                    <span className="show-row__movie">{show.movieTitle}</span>
+                    <span className="show-row__room">
+                      {show.roomName} · {show.format}
+                    </span>
                   </span>
-                </span>
-                <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-4)' }}>{show.status}</span>
-              </button>
-            ))
-          )}
-        </div>
+                  <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-4)' }}>{show.status}</span>
+                </button>
+              ))
+            )}
+          </div>
+        </fieldset>
       </div>
 
       {/* ---- Seat map ---- */}
@@ -279,7 +377,15 @@ export default function CounterPage() {
                 : 'Danh sách suất chiếu ở cột bên trái'}
             </span>
           </div>
-          <span style={{ fontSize: 13, color: 'var(--ink-4)' }}>Ghế giữ 5 phút</span>
+          <span style={{ fontSize: 13, color: 'var(--ink-4)' }}>
+            {hold.secondsLeft === null ? (
+              'Ghế giữ 5 phút'
+            ) : (
+              <>
+                Giữ ghế còn <span className="counter-stage__hold">{mmss(hold.secondsLeft)}</span>
+              </>
+            )}
+          </span>
         </div>
 
         {showtimeId === null ? null : seats.isLoading ? (
@@ -290,159 +396,189 @@ export default function CounterPage() {
           <SeatMap
             seats={seats.data}
             selectedIds={selected.map((seat) => seat.seatId)}
-            onToggle={(seat) =>
-              setSelected((current) =>
-                current.some((picked) => picked.seatId === seat.seatId)
-                  ? current.filter((picked) => picked.seatId !== seat.seatId)
-                  : [...current, seat],
-              )
-            }
+            onToggle={(group) => void hold.toggle(group)}
             size={32}
             gap={6}
             screenWidth={520}
-            basePrice={current?.basePrice}
-            disabled={createOrder.isPending}
+            basePrice={current ? current.basePrice * showtimeMultiplier : undefined}
+            disabled={hold.busy || locked}
           />
         )}
       </div>
 
       {/* ---- Order panel ---- */}
       <aside className="staff-pane-right">
-        <Segmented<CustomerType>
-          accent
-          value={customerType}
-          onChange={setCustomerType}
-          options={[
-            { value: 'WALK_IN', label: 'Khách vãng lai' },
-            { value: 'REGISTERED', label: 'Thành viên' },
-          ]}
-        />
+        <fieldset className="counter-lock" disabled={locked}>
+          <Segmented<CustomerType>
+            accent
+            value={customerType}
+            onChange={setCustomerType}
+            options={[
+              { value: 'WALK_IN', label: 'Khách vãng lai' },
+              { value: 'REGISTERED', label: 'Thành viên' },
+            ]}
+          />
 
-        {customerType === 'REGISTERED' ? (
-          <div className="stack" style={{ gap: 8 }}>
-            <div style={{ display: 'flex', gap: 8 }}>
+          {customerType === 'REGISTERED' ? (
+            <div className="stack" style={{ gap: 8 }}>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <Input
+                  small
+                  type="email"
+                  placeholder="email@khach.com"
+                  value={lookupEmail}
+                  disabled={lookup.isPending}
+                  onChange={(event) => {
+                    setLookupEmail(event.target.value);
+                    // The found member belongs to the old email.
+                    setMember(null);
+                  }}
+                  aria-label="Email khách thành viên"
+                />
+                <Button
+                  variant="outline"
+                  size="xs"
+                  style={{ flex: 'none', height: 42 }}
+                  loading={lookup.isPending}
+                  onClick={() => lookup.mutate(lookupEmail.trim())}
+                >
+                  Tìm
+                </Button>
+              </div>
+              {member ? (
+                <div className="member-card">
+                  <Avatar name={member.name} size={32} />
+                  <div className="stack" style={{ flex: 1, minWidth: 0 }}>
+                    <span style={{ fontWeight: 600, fontSize: 13 }}>{member.name}</span>
+                    <span style={{ fontSize: 11, color: 'var(--ink-4)' }}>{member.phone ?? member.email}</span>
+                  </div>
+                  <RankBadge rank={member.rankLevel} />
+                </div>
+              ) : (
+                lookupError && <span className="field__error">{lookupError}</span>
+              )}
+            </div>
+          ) : (
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              <Input
+                small
+                placeholder="Tên khách (tùy chọn)"
+                style={{ gridColumn: 'span 2' }}
+                value={contactName}
+                onChange={(event) => setContactName(event.target.value)}
+                aria-label="Tên khách"
+              />
+              <Input
+                small
+                placeholder="Số điện thoại"
+                value={contactPhone}
+                onChange={(event) => setContactPhone(event.target.value)}
+                aria-label="Số điện thoại"
+              />
               <Input
                 small
                 type="email"
-                placeholder="email@khach.com"
-                value={lookupEmail}
-                onChange={(event) => setLookupEmail(event.target.value)}
-                aria-label="Email khách thành viên"
+                placeholder="Email nhận vé"
+                value={contactEmail}
+                onChange={(event) => setContactEmail(event.target.value)}
+                aria-label="Email nhận vé"
               />
-              <Button
-                variant="outline"
-                size="xs"
-                style={{ flex: 'none', height: 42 }}
-                loading={lookup.isPending}
-                onClick={() => lookup.mutate(lookupEmail.trim())}
-              >
-                Tìm
-              </Button>
-            </div>
-            {member ? (
-              <div className="member-card">
-                <Avatar name={member.name} size={32} />
-                <div className="stack" style={{ flex: 1, minWidth: 0 }}>
-                  <span style={{ fontWeight: 600, fontSize: 13 }}>{member.name}</span>
-                  <span style={{ fontSize: 11, color: 'var(--ink-4)' }}>{member.phone ?? member.email}</span>
-                </div>
-                <RankBadge rank={member.rankLevel} />
-              </div>
-            ) : (
-              lookupError && <span className="field__error">{lookupError}</span>
-            )}
-          </div>
-        ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-            <Input
-              small
-              placeholder="Tên khách (tùy chọn)"
-              style={{ gridColumn: 'span 2' }}
-              value={contactName}
-              onChange={(event) => setContactName(event.target.value)}
-              aria-label="Tên khách"
-            />
-            <Input
-              small
-              placeholder="Số điện thoại"
-              value={contactPhone}
-              onChange={(event) => setContactPhone(event.target.value)}
-              aria-label="Số điện thoại"
-            />
-            <Input
-              small
-              type="email"
-              placeholder="Email nhận vé"
-              value={contactEmail}
-              onChange={(event) => setContactEmail(event.target.value)}
-              aria-label="Email nhận vé"
-            />
-          </div>
-        )}
-
-        {/* Food */}
-        <div className="stack" style={{ gap: 8 }}>
-          <span className="kicker">BẮP NƯỚC</span>
-          {foods.isLoading ? (
-            <Loading inline />
-          ) : (foods.data?.length ?? 0) === 0 ? (
-            <span style={{ fontSize: 13, color: 'var(--ink-5)' }}>Không có món khả dụng.</span>
-          ) : (
-            <div className="stack" style={{ gap: 8, maxHeight: 220, overflowY: 'auto' }}>
-              {foods.data?.map((food) => (
-                <div className="food-line" key={food.foodId}>
-                  <span className="grow">{food.name}</span>
-                  <span style={{ color: 'var(--ink-4)' }}>{vnd(Number(food.price))}</span>
-                  <button
-                    type="button"
-                    className="food-line__qty"
-                    aria-label={`Bớt ${food.name}`}
-                    disabled={!quantities[food.foodId]}
-                    onClick={() => bump(food.foodId, -1)}
-                  >
-                    −
-                  </button>
-                  <span className="mono" style={{ fontWeight: 700, width: 12, textAlign: 'center' }}>
-                    {quantities[food.foodId] ?? 0}
-                  </span>
-                  <button
-                    type="button"
-                    className="food-line__qty food-line__qty--add"
-                    aria-label={`Thêm ${food.name}`}
-                    onClick={() => bump(food.foodId, 1)}
-                  >
-                    +
-                  </button>
-                </div>
-              ))}
             </div>
           )}
-        </div>
 
-        {/* Payment method */}
-        <div className="stack" style={{ gap: 8 }}>
-          <span className="kicker">THANH TOÁN</span>
-          <div className="pay-methods">
-            {METHODS.map((option) => (
-              <button
-                type="button"
-                key={option.value}
-                className="pay-method"
-                data-active={method === option.value}
-                onClick={() => setMethod(option.value)}
-              >
-                {option.label}
-              </button>
-            ))}
+          {/* Food */}
+          <div className="stack" style={{ gap: 8 }}>
+            <span className="kicker">BẮP NƯỚC</span>
+            {foods.isLoading ? (
+              <Loading inline />
+            ) : (foods.data?.length ?? 0) === 0 ? (
+              <span style={{ fontSize: 13, color: 'var(--ink-5)' }}>Không có món khả dụng.</span>
+            ) : (
+              <div className="stack" style={{ gap: 8, maxHeight: 220, overflowY: 'auto' }}>
+                {foods.data?.map((food) => (
+                  <div className="food-line" key={food.foodId}>
+                    <span className="grow">{food.name}</span>
+                    <span style={{ color: 'var(--ink-4)' }}>{vnd(Number(food.price))}</span>
+                    <button
+                      type="button"
+                      className="food-line__qty"
+                      aria-label={`Bớt ${food.name}`}
+                      disabled={!quantities[food.foodId]}
+                      onClick={() => bump(food.foodId, -1)}
+                    >
+                      −
+                    </button>
+                    <span className="mono" style={{ fontWeight: 700, width: 12, textAlign: 'center' }}>
+                      {quantities[food.foodId] ?? 0}
+                    </span>
+                    <button
+                      type="button"
+                      className="food-line__qty food-line__qty--add"
+                      aria-label={`Thêm ${food.name}`}
+                      onClick={() => bump(food.foodId, 1)}
+                    >
+                      +
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
-        </div>
+
+          {/* Payment method */}
+          <div className="stack" style={{ gap: 8 }}>
+            <span className="kicker">THANH TOÁN</span>
+            <div className="pay-methods">
+              {METHODS.map((option) => (
+                <button
+                  type="button"
+                  key={option.value}
+                  className="pay-method"
+                  data-active={method === option.value}
+                  onClick={() => setMethod(option.value)}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+        </fieldset>
 
         <div className="grow" />
+
+        {qrOrders.map((order) => (
+          <QrPayment
+            key={order.booking.bookingId}
+            order={order}
+            open={openQrId === order.booking.bookingId}
+            onOpen={() => setOpenQrId(order.booking.bookingId)}
+            onClose={() => setOpenQrId(null)}
+            onDone={(result) => finishQr(order, result)}
+          />
+        ))}
+
+        {unpaidCash && !createOrder.isPending && (
+          <div className="counter-unpaid" role="alert">
+            <span>
+              Đơn #{unpaidCash.booking.bookingId} đã tạo nhưng chưa ghi nhận thu tiền. Bấm nút bên dưới để thu lại
+              đúng đơn này. Muốn đổi ghế, món hoặc khách thì bỏ đơn trước.
+            </span>
+            <Button
+              variant="outline"
+              size="xs"
+              loading={dropOrder.isPending}
+              onClick={() => dropOrder.mutate(unpaidCash)}
+            >
+              Bỏ đơn này
+            </Button>
+          </div>
+        )}
 
         <div className="counter-total">
           <div className="counter-total__row">
             <span style={{ color: 'var(--ink-4)' }}>
-              Ghế {selected.length ? selected.map(seatName).join(', ') : '—'}
+              Ghế {selected.length ? seatNames(selected).join(', ') : '—'}
             </span>
             <span>{vnd(seatTotal)}</span>
           </div>
@@ -451,19 +587,21 @@ export default function CounterPage() {
             <span>{vnd(foodTotal)}</span>
           </div>
           <div className="counter-total__row" style={{ alignItems: 'baseline', marginTop: 4 }}>
-            <span style={{ fontWeight: 600 }}>Tạm tính</span>
-            <span className="counter-total__due">{vnd(seatTotal + foodTotal)}</span>
+            <span style={{ fontWeight: 600 }}>{unpaidCash ? 'Phải thu' : 'Tạm tính'}</span>
+            <span className="counter-total__due">
+              {vnd(unpaidCash?.booking.totalAmount ?? seatTotal + foodTotal)}
+            </span>
           </div>
-          <span className="note">Số phải thu chính thức do backend trả về khi tạo đơn.</span>
+          <span className="note">Số phải thu chính thức hiện ra khi tạo đơn.</span>
         </div>
 
         <Button
           size="md"
           block
           style={{ height: 52, borderRadius: 12 }}
-          disabled={selected.length === 0 || showtimeId === null}
+          disabled={selected.length === 0 || showtimeId === null || hold.busy || dropOrder.isPending}
           loading={createOrder.isPending}
-          onClick={() => createOrder.mutate()}
+          onClick={submitOrder}
         >
           {method === 'CASH' ? 'Tạo đơn & thu tiền mặt' : 'Tạo đơn & hiện mã thanh toán'}
         </Button>
