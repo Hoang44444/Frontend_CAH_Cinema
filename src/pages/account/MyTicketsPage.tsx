@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { QRCodeSVG } from 'qrcode.react';
 import { bookingApi, userApi } from '@/api/endpoints';
@@ -87,6 +87,7 @@ export default function MyTicketsPage() {
   const queryClient = useQueryClient();
   const [filter, setFilter] = useState<Filter>('all');
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const detailRef = useRef<HTMLDivElement>(null);
   const [refundOpen, setRefundOpen] = useState(false);
   const [quote, setQuote] = useState<CancellationQuoteDTO | null>(null);
 
@@ -124,6 +125,15 @@ export default function MyTicketsPage() {
       setSelectedId(visible[0].bookingId);
     }
   }, [visible, selectedId]);
+
+  /** On narrow screens the detail sits below the whole list, so bring it into view. */
+  function openDetail(bookingId: number) {
+    setSelectedId(bookingId);
+    const detail = detailRef.current;
+    if (detail && detail.getBoundingClientRect().top > window.innerHeight / 2) {
+      detail.scrollIntoView({ block: 'start' });
+    }
+  }
 
   const selected = invoices.find((invoice) => invoice.bookingId === selectedId) ?? null;
   const selectedHasIssuedTickets =
@@ -231,7 +241,7 @@ export default function MyTicketsPage() {
               data-testid={`booking-${invoice.bookingId}`}
               key={invoice.bookingId}
               data-selected={invoice.bookingId === selectedId}
-              onClick={() => setSelectedId(invoice.bookingId)}
+              onClick={() => openDetail(invoice.bookingId)}
             >
               <PosterBox
                 src={invoice.moviePosterUrl}
@@ -280,7 +290,7 @@ export default function MyTicketsPage() {
 
       {/* ---- Ticket detail ---- */}
       {selected ? (
-        <div className="ticket">
+        <div className="ticket" ref={detailRef}>
           <div className="ticket__main">
             <div className="row-between">
               <StatusBadge status={selected.bookingStatus} />

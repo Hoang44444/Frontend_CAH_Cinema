@@ -31,3 +31,17 @@ test('Trang tài khoản chỉ hiện 5 hóa đơn gần nhất khi API trả nh
   await expect(page.getByText('Phim 5 · 2D')).toBeVisible();
   await expect(page.getByText('Phim 6 · 2D')).toBeHidden();
 });
+
+for (const width of [1440, 393]) {
+  test(`Bấm vé ở cuối danh sách dài thì thấy ngay chi tiết (${width}px) @P1`, async ({ page, mockApi, loginAs }) => {
+    await page.setViewportSize({ width, height: 851 });
+    await loginAs('ROLE_USER');
+    const content = Array.from({ length: 10 }, (_, i) => anInvoice({ bookingId: 50 - i, bookingStatus: 'CANCELLED' }));
+    mockApi.on('GET', '/api/v1/users/me/bookings', ok({ ...emptyPage(), content, totalElements: 10 }));
+
+    await page.goto('/my-tickets');
+    await page.getByTestId('booking-41').click();
+
+    await expect(page.getByText('#BK-41')).toBeInViewport();
+  });
+}
