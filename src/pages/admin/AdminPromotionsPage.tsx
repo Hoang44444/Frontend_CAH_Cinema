@@ -115,7 +115,12 @@ export default function AdminPromotionsPage() {
     onError: (error) => toast.error(error),
   });
 
-  const canSave = form.title.trim().length > 0 && form.shortDescription.trim().length > 0;
+  // Cả hai đều là yyyy-MM-dd nên so sánh chuỗi là đúng thứ tự ngày.
+  const dateError =
+    form.startDate && form.endDate && form.endDate < form.startDate
+      ? 'Ngày kết thúc không được trước ngày bắt đầu.'
+      : undefined;
+  const canSave = form.title.trim().length > 0 && form.shortDescription.trim().length > 0 && !dateError;
 
   return (
     <>
@@ -270,11 +275,12 @@ export default function AdminPromotionsPage() {
                     onChange={(event) => setForm({ ...form, startDate: event.target.value })}
                   />
                 </Field>
-                <Field label="Kết thúc">
+                <Field label="Kết thúc" error={dateError}>
                   <Input
                     small
                     type="date"
                     value={form.endDate}
+                    aria-invalid={dateError ? 'true' : undefined}
                     onChange={(event) => setForm({ ...form, endDate: event.target.value })}
                   />
                 </Field>
