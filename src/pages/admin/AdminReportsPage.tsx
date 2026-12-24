@@ -172,7 +172,7 @@ export default function AdminReportsPage() {
                             style={{ height: barHeight(row.revenue, peakRevenue) }}
                           />
                           <div
-                            className="chart__bar chart__bar--tickets"
+                            className="chart__bar chart__bar--top"
                             data-testid="chart-bar-tickets"
                             style={{ height: barHeight(row.ticketCount, peakTickets) }}
                           />
